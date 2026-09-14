@@ -8,9 +8,18 @@ import {
 } from '../../utils/youtube';
 import { MAX_TILES } from '../../constants';
 
+// Real-world video ID used in user bug report
+const LIVE_ID = 'U00VdUjyWSI';
+
 describe('extractVideoId', () => {
+  // ── Standard formats ──────────────────────────────────────────────────────
+
   it('extracts ID from standard watch URL', () => {
     expect(extractVideoId('https://www.youtube.com/watch?v=dQw4w9WgXcQ')).toBe('dQw4w9WgXcQ');
+  });
+
+  it('extracts ID from watch URL without www', () => {
+    expect(extractVideoId('https://youtube.com/watch?v=dQw4w9WgXcQ')).toBe('dQw4w9WgXcQ');
   });
 
   it('extracts ID from youtu.be short URL', () => {
@@ -25,9 +34,41 @@ describe('extractVideoId', () => {
     expect(extractVideoId('https://www.youtube.com/shorts/dQw4w9WgXcQ')).toBe('dQw4w9WgXcQ');
   });
 
-  it('extracts ID from URL with extra parameters', () => {
-    expect(extractVideoId('https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=30s&list=PLtest')).toBe('dQw4w9WgXcQ');
+  // ── Live / Livestream URLs ─────────────────────────────────────────────────
+
+  it('extracts ID from /live/ URL (no query params)', () => {
+    expect(extractVideoId(`https://www.youtube.com/live/${LIVE_ID}`)).toBe(LIVE_ID);
   });
+
+  it('extracts ID from /live/ URL with ?si= parameter', () => {
+    expect(extractVideoId(`https://www.youtube.com/live/${LIVE_ID}?si=foo`)).toBe(LIVE_ID);
+  });
+
+  it('extracts ID from /live/ URL with multiple query parameters', () => {
+    expect(
+      extractVideoId(`https://www.youtube.com/live/${LIVE_ID}?si=abc&feature=share&t=42`)
+    ).toBe(LIVE_ID);
+  });
+
+  it('extracts ID from /live/ URL without www', () => {
+    expect(extractVideoId(`https://youtube.com/live/${LIVE_ID}?si=bar`)).toBe(LIVE_ID);
+  });
+
+  // ── Query parameters must not corrupt watch-URL extraction ─────────────────
+
+  it('extracts ID from watch URL with extra parameters', () => {
+    expect(
+      extractVideoId('https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=30s&list=PLtest')
+    ).toBe('dQw4w9WgXcQ');
+  });
+
+  it('extracts ID from watch URL where v= is not the first param', () => {
+    expect(
+      extractVideoId('https://www.youtube.com/watch?list=PLtest&v=dQw4w9WgXcQ&t=30s')
+    ).toBe('dQw4w9WgXcQ');
+  });
+
+  // ── Rejection cases ────────────────────────────────────────────────────────
 
   it('returns null for non-YouTube URL', () => {
     expect(extractVideoId('https://vimeo.com/123456')).toBeNull();
@@ -37,12 +78,26 @@ describe('extractVideoId', () => {
     expect(extractVideoId('')).toBeNull();
   });
 
-  it('returns null for malformed URL', () => {
+  it('returns null for malformed / non-URL string', () => {
     expect(extractVideoId('not a url at all')).toBeNull();
   });
 
   it('returns null for YouTube URL without video ID', () => {
     expect(extractVideoId('https://www.youtube.com/channel/UCtest')).toBeNull();
+  });
+
+  it('returns null for /live/ URL with no ID after the path', () => {
+    expect(extractVideoId('https://www.youtube.com/live/')).toBeNull();
+  });
+
+  it('returns null for /live/ URL with an ID that is too short', () => {
+    expect(extractVideoId('https://www.youtube.com/live/short')).toBeNull();
+  });
+
+  it('returns null for /live/ URL with an ID containing invalid characters', () => {
+    // A 16-char segment: the regex still grabs the first 11 but YOUTUBE_VIDEO_ID_REGEX
+    // rejects any non [\w-] characters. Dots are not in [\w-] so this is rejected.
+    expect(extractVideoId('https://www.youtube.com/live/invalid.id!')).toBeNull();
   });
 });
 
@@ -50,6 +105,7 @@ describe('isValidVideoId', () => {
   it('accepts valid 11-char alphanumeric IDs', () => {
     expect(isValidVideoId('dQw4w9WgXcQ')).toBe(true);
     expect(isValidVideoId('xvFZjo5PgG0')).toBe(true);
+    expect(isValidVideoId(LIVE_ID)).toBe(true);
   });
 
   it('rejects IDs that are too short', () => {
@@ -66,13 +122,31 @@ describe('isValidVideoId', () => {
 });
 
 describe('parseAndValidateUrls', () => {
-  it('parses multiple valid URLs', () => {
-    const input = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ\nhttps://youtu.be/xvFZjo5PgG0';
+  it('parses multiple valid URLs including a live URL', () => {
+    const input = [
+      'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+      'https://youtu.be/xvFZjo5PgG0',
+      `https://www.youtube.com/live/${LIVE_ID}?si=foo`,
+    ].join('\n');
     const result = parseAndValidateUrls(input);
-    expect(result.valid).toHaveLength(2);
+    expect(result.valid).toHaveLength(3);
     expect(result.invalid).toHaveLength(0);
     expect(result.valid[0].videoId).toBe('dQw4w9WgXcQ');
     expect(result.valid[1].videoId).toBe('xvFZjo5PgG0');
+    expect(result.valid[2].videoId).toBe(LIVE_ID);
+  });
+
+  it('preserves the original raw URL on each valid entry', () => {
+    const liveUrl = `https://www.youtube.com/live/${LIVE_ID}?si=foo`;
+    const result = parseAndValidateUrls(liveUrl);
+    expect(result.valid[0].url).toBe(liveUrl);
+    expect(result.valid[0].videoId).toBe(LIVE_ID);
+  });
+
+  it('parses a shorts URL', () => {
+    const result = parseAndValidateUrls('https://www.youtube.com/shorts/dQw4w9WgXcQ');
+    expect(result.valid).toHaveLength(1);
+    expect(result.valid[0].videoId).toBe('dQw4w9WgXcQ');
   });
 
   it('skips blank lines silently', () => {
@@ -90,13 +164,43 @@ describe('parseAndValidateUrls', () => {
     expect(result.invalid[0].raw).toBe('https://vimeo.com/123');
   });
 
-  it('detects duplicates', () => {
-    const input = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ\nhttps://www.youtube.com/watch?v=dQw4w9WgXcQ';
+  it('reports a malformed YouTube URL as invalid', () => {
+    const result = parseAndValidateUrls('https://www.youtube.com/live/?si=foo');
+    expect(result.valid).toHaveLength(0);
+    expect(result.invalid).toHaveLength(1);
+  });
+
+  // ── Duplicate detection uses extracted video ID, not raw URL ──────────────
+
+  it('detects duplicates for two identical watch URLs', () => {
+    const input =
+      'https://www.youtube.com/watch?v=dQw4w9WgXcQ\nhttps://www.youtube.com/watch?v=dQw4w9WgXcQ';
     const result = parseAndValidateUrls(input);
-    expect(result.valid).toHaveLength(2);
     expect(result.duplicates).toHaveLength(1);
     expect(result.duplicates[0].videoId).toBe('dQw4w9WgXcQ');
     expect(result.duplicates[0].indices).toHaveLength(2);
+  });
+
+  it('detects duplicate between a /live/ URL and a watch URL for the same video ID', () => {
+    const input = [
+      `https://www.youtube.com/watch?v=${LIVE_ID}`,
+      `https://www.youtube.com/live/${LIVE_ID}?si=foo`,
+    ].join('\n');
+    const result = parseAndValidateUrls(input);
+    // Both parse to the same video ID — must be reported as a duplicate
+    expect(result.valid).toHaveLength(2);
+    expect(result.duplicates).toHaveLength(1);
+    expect(result.duplicates[0].videoId).toBe(LIVE_ID);
+  });
+
+  it('detects duplicate between a /live/ URL and a youtu.be URL for the same video ID', () => {
+    const input = [
+      `https://youtu.be/${LIVE_ID}`,
+      `https://www.youtube.com/live/${LIVE_ID}?si=bar`,
+    ].join('\n');
+    const result = parseAndValidateUrls(input);
+    expect(result.duplicates).toHaveLength(1);
+    expect(result.duplicates[0].videoId).toBe(LIVE_ID);
   });
 
   it('returns empty result for empty input', () => {
@@ -123,12 +227,22 @@ describe('removeDuplicates', () => {
     expect(deduped[0].videoId).toBe('dQw4w9WgXcQ');
     expect(deduped[1].videoId).toBe('xvFZjo5PgG0');
   });
+
+  it('deduplicates a /live/ URL and a watch URL pointing to the same video', () => {
+    const result = parseAndValidateUrls(
+      `https://www.youtube.com/watch?v=${LIVE_ID}\nhttps://www.youtube.com/live/${LIVE_ID}?si=foo`
+    );
+    const deduped = removeDuplicates(result.valid);
+    expect(deduped).toHaveLength(1);
+    expect(deduped[0].videoId).toBe(LIVE_ID);
+  });
 });
 
 describe('enforceMaxTiles', () => {
   it(`allows up to ${MAX_TILES} tiles`, () => {
-    const urls = Array.from({ length: MAX_TILES }, (_, i) =>
-      `https://www.youtube.com/watch?v=${`abcdefghij${i}`.slice(0, 11)}`
+    const urls = Array.from(
+      { length: MAX_TILES },
+      (_, i) => `https://www.youtube.com/watch?v=${`abcdefghij${i}`.slice(0, 11)}`
     ).join('\n');
     const result = parseAndValidateUrls(urls);
     const { entries, trimmed } = enforceMaxTiles(result.valid);
@@ -147,5 +261,9 @@ describe('enforceMaxTiles', () => {
     const { entries: result, trimmed } = enforceMaxTiles(entries);
     expect(result).toHaveLength(MAX_TILES);
     expect(trimmed).toBe(3);
+  });
+
+  it('max limit is still 12', () => {
+    expect(MAX_TILES).toBe(12);
   });
 });

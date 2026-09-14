@@ -1,7 +1,7 @@
 export const MAX_TILES = 12;
 
 export const YOUTUBE_URL_PATTERNS = [
-  // https://www.youtube.com/watch?v=VIDEO_ID
+  // https://www.youtube.com/watch?v=VIDEO_ID  (with any surrounding query params)
   /(?:youtube\.com\/watch\?(?:.*&)?v=)([\w-]{11})/,
   // https://youtu.be/VIDEO_ID
   /(?:youtu\.be\/)([\w-]{11})/,
@@ -9,6 +9,8 @@ export const YOUTUBE_URL_PATTERNS = [
   /(?:youtube\.com\/embed\/)([\w-]{11})/,
   // https://www.youtube.com/shorts/VIDEO_ID
   /(?:youtube\.com\/shorts\/)([\w-]{11})/,
+  // https://www.youtube.com/live/VIDEO_ID   (livestream URLs, ?si= and other params ignored)
+  /(?:youtube\.com\/live\/)([\w-]{11})/,
 ] as const;
 
 export const YOUTUBE_VIDEO_ID_REGEX = /^[\w-]{11}$/;

@@ -12,6 +12,18 @@ export function generateId(): string {
 /**
  * Extracts an 11-character YouTube video ID from a URL string.
  * Returns null if no valid ID can be found.
+ *
+ * Supported formats:
+ *   https://www.youtube.com/watch?v=VIDEO_ID         (standard watch)
+ *   https://youtube.com/watch?v=VIDEO_ID             (no www)
+ *   https://youtu.be/VIDEO_ID                        (short link)
+ *   https://www.youtube.com/embed/VIDEO_ID           (embed)
+ *   https://www.youtube.com/shorts/VIDEO_ID          (Shorts)
+ *   https://www.youtube.com/live/VIDEO_ID            (livestream)
+ *   https://youtube.com/live/VIDEO_ID                (no www)
+ *
+ * Query parameters (?si=, ?feature=share, ?t=, &list= etc.) are ignored —
+ * the video ID is always extracted from the appropriate URL component only.
  */
 export function extractVideoId(url: string): string | null {
   const trimmed = url.trim();
