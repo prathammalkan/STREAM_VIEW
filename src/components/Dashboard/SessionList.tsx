@@ -1,0 +1,108 @@
+import React, { useEffect } from 'react';
+import { useAuth } from '../../hooks/useAuth';
+import { useSessions } from '../../hooks/useSessions';
+import { useAppStore } from '../../store/useAppStore';
+import { SessionCard } from './SessionCard';
+import type { SavedSession } from '../../types';
+import { parseAndValidateUrls } from '../../utils/youtube';
+
+export function SessionList() {
+  const { user } = useAuth();
+  const {
+    sessions,
+    isLoading,
+    error,
+    fetchSessions,
+    renameSession,
+    deleteSession,
+  } = useSessions();
+  const { setVideos, setView, setCurrentSession, addToast } = useAppStore((s) => ({
+    setVideos: s.setVideos,
+    setView: s.setView,
+    setCurrentSession: s.setCurrentSession,
+    addToast: s.addToast,
+  }));
+
+  useEffect(() => {
+    if (user) {
+      void fetchSessions(user.sub);
+    }
+  }, [user, fetchSessions]);
+
+  const handleLoad = (session: SavedSession) => {
+    if (session.urls.length === 0) {
+      addToast('warning', 'This session has no videos.');
+      return;
+    }
+
+    const result = parseAndValidateUrls(session.urls.join('\n'));
+    if (result.valid.length === 0) {
+      addToast('error', 'Could not restore session — no valid URLs found.');
+      return;
+    }
+
+    setVideos(result.valid);
+    setCurrentSession(session.id, session.name);
+    setView('grid');
+    addToast('success', `Loaded "${session.name}"`);
+  };
+
+  const handleRename = async (sessionId: string, newName: string) => {
+    try {
+      await renameSession(sessionId, newName);
+      addToast('success', 'Session renamed.');
+    } catch {
+      addToast('error', 'Failed to rename session.');
+    }
+  };
+
+  const handleDelete = async (sessionId: string) => {
+    try {
+      await deleteSession(sessionId);
+      addToast('success', 'Session deleted.');
+    } catch {
+      addToast('error', 'Failed to delete session.');
+    }
+  };
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center gap-2 text-slate-500 text-sm py-4">
+        <div className="w-4 h-4 border-2 border-slate-600 border-t-transparent rounded-full animate-spin" />
+        Loading sessions…
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <p className="text-sm text-red-400 py-2">{error}</p>
+    );
+  }
+
+  if (sessions.length === 0) {
+    return (
+      <div className="py-6 text-center">
+        <p className="text-slate-500 text-sm">No saved sessions yet.</p>
+        <p className="text-slate-600 text-xs mt-1">
+          Create a grid and save it to see it here.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <ul className="space-y-2" aria-label="Saved sessions">
+      {sessions.map((session) => (
+        <li key={session.id}>
+          <SessionCard
+            session={session}
+            onLoad={handleLoad}
+            onRename={handleRename}
+            onDelete={handleDelete}
+          />
+        </li>
+      ))}
+    </ul>
+  );
+}

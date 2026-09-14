@@ -1,0 +1,210 @@
+import React, { useCallback, useId, useState } from 'react';
+import { useAppStore } from '../../store/useAppStore';
+import { useYouTubePlayer } from '../../hooks/useYouTubePlayer';
+import { PlayerControls } from './PlayerControls';
+import { ErrorState } from './ErrorState';
+import { ReplaceVideoDialog } from './ReplaceVideoDialog';
+import { getWatchUrl } from '../../utils/youtube';
+import type { VideoEntry, PlayerError } from '../../types';
+
+interface VideoTileProps {
+  entry: VideoEntry;
+}
+
+export function VideoTile({ entry }: VideoTileProps) {
+  const containerId = useId().replace(/:/g, '-');
+  const playerContainerId = `yt-player-${containerId}`;
+
+  const [showReplace, setShowReplace] = useState(false);
+
+  const {
+    playerState,
+    setPlayerStatus,
+    setPlayerError,
+    setTitle,
+    incrementRetry,
+    removeVideo,
+    replaceVideo,
+    addToast,
+  } = useAppStore((s) => ({
+    playerState: s.playerStates[entry.id],
+    setPlayerStatus: s.setPlayerStatus,
+    setPlayerError: s.setPlayerError,
+    setTitle: s.setTitle,
+    incrementRetry: s.incrementRetry,
+    removeVideo: s.removeVideo,
+    replaceVideo: s.replaceVideo,
+    addToast: s.addToast,
+  }));
+
+  const status = playerState?.status ?? 'loading';
+  const error = playerState?.error ?? null;
+  const retryCount = playerState?.retryCount ?? 0;
+  const isMuted = playerState?.muted ?? true;
+
+  const handleReady = useCallback(() => {
+    setPlayerStatus(entry.id, 'playing');
+  }, [entry.id, setPlayerStatus]);
+
+  const handleTitleAvailable = useCallback(
+    (title: string) => setTitle(entry.id, title),
+    [entry.id, setTitle]
+  );
+
+  const handleError = useCallback(
+    (err: PlayerError) => {
+      setPlayerError(entry.id, err);
+      setPlayerStatus(entry.id, 'error');
+    },
+    [entry.id, setPlayerError, setPlayerStatus]
+  );
+
+  const handleStateChange = useCallback(
+    (state: number) => {
+      // YT.PlayerState values: -1 unstarted, 0 ended, 1 playing, 2 paused, 3 buffering, 5 cued
+      const stateMap: Record<number, typeof status> = {
+        [-1]: 'idle',
+        [0]: 'ended',
+        [1]: 'playing',
+        [2]: 'paused',
+        [3]: 'buffering',
+        [5]: 'idle',
+      };
+      const mapped = stateMap[state];
+      if (mapped) setPlayerStatus(entry.id, mapped);
+    },
+    [entry.id, setPlayerStatus]
+  );
+
+  const handleRetry = useCallback(
+    (count: number) => {
+      incrementRetry(entry.id);
+      setPlayerStatus(entry.id, 'loading');
+      if (count === 1) {
+        addToast('info', `Retrying video… (attempt ${count})`);
+      }
+    },
+    [entry.id, incrementRetry, setPlayerStatus, addToast]
+  );
+
+  const handleMaxRetries = useCallback(() => {
+    setPlayerError(entry.id, {
+      code: 'unknown',
+      message: 'Maximum retry attempts reached.',
+    });
+    setPlayerStatus(entry.id, 'error');
+  }, [entry.id, setPlayerError, setPlayerStatus]);
+
+  const player = useYouTubePlayer({
+    videoId: entry.videoId,
+    containerId: playerContainerId,
+    onReady: handleReady,
+    onTitleAvailable: handleTitleAvailable,
+    onError: handleError,
+    onStateChange: handleStateChange,
+    onRetry: handleRetry,
+    onMaxRetriesReached: handleMaxRetries,
+  });
+
+  const handleMute = useCallback(() => {
+    player.mute();
+    useAppStore.getState().setPlayerState(entry.id, { muted: true });
+  }, [player, entry.id]);
+
+  const handleUnmute = useCallback(() => {
+    player.unmute();
+    useAppStore.getState().setPlayerState(entry.id, { muted: false });
+  }, [player, entry.id]);
+
+  const handleReplace = useCallback(
+    (newEntry: VideoEntry) => {
+      replaceVideo(entry.id, newEntry);
+      setShowReplace(false);
+    },
+    [entry.id, replaceVideo]
+  );
+
+  return (
+    <article
+      className="relative flex flex-col bg-slate-900 border border-slate-800 rounded-xl overflow-hidden"
+      aria-label={`Video tile: ${entry.title ?? entry.videoId}`}
+    >
+      {/* Player area */}
+      <div className="relative w-full" style={{ paddingBottom: '56.25%' /* 16:9 */ }}>
+        {/* YouTube embed container */}
+        <div
+          id={playerContainerId}
+          className="absolute inset-0"
+          aria-label={`YouTube player for video ${entry.videoId}`}
+        />
+
+        {/* Loading overlay */}
+        {status === 'loading' && (
+          <div className="absolute inset-0 flex items-center justify-center bg-slate-900/80 pointer-events-none">
+            <div className="w-8 h-8 border-2 border-brand border-t-transparent rounded-full animate-spin" />
+          </div>
+        )}
+
+        {/* Buffering overlay */}
+        {status === 'buffering' && (
+          <div className="absolute top-2 right-2 pointer-events-none">
+            <div className="w-4 h-4 border-2 border-amber-400 border-t-transparent rounded-full animate-spin" />
+          </div>
+        )}
+
+        {/* Error overlay — replaces the player visually */}
+        {status === 'error' && error && (
+          <div className="absolute inset-0 bg-slate-900 flex items-center justify-center">
+            <ErrorState
+              error={error}
+              retryCount={retryCount}
+              onRetry={() => {
+                useAppStore.getState().setPlayerError(entry.id, null);
+                useAppStore.getState().setPlayerStatus(entry.id, 'loading');
+                player.reload();
+              }}
+              onReplace={() => setShowReplace(true)}
+            />
+          </div>
+        )}
+
+        {/* Autoplay blocked notice */}
+        {status === 'paused' && retryCount === 0 && (
+          <div className="absolute bottom-2 left-2 right-2 pointer-events-none">
+            <div className="bg-slate-800/90 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-slate-300 text-center">
+              Click Play — browser requires user interaction before autoplay.
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Controls bar */}
+      <PlayerControls
+        status={status}
+        isMuted={isMuted}
+        videoTitle={entry.title}
+        onPlay={player.play}
+        onPause={player.pause}
+        onMute={handleMute}
+        onUnmute={handleUnmute}
+        onReload={() => {
+          useAppStore.getState().setPlayerError(entry.id, null);
+          useAppStore.getState().setPlayerStatus(entry.id, 'loading');
+          player.reload();
+        }}
+        onFullscreen={player.requestFullscreen}
+        onOpenYouTube={() => window.open(getWatchUrl(entry.videoId), '_blank', 'noopener,noreferrer')}
+        onRemove={() => removeVideo(entry.id)}
+      />
+
+      {/* Replace dialog */}
+      {showReplace && (
+        <ReplaceVideoDialog
+          currentVideoId={entry.videoId}
+          onReplace={handleReplace}
+          onCancel={() => setShowReplace(false)}
+        />
+      )}
+    </article>
+  );
+}

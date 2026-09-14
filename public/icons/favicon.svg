@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192" fill="none">
+  <rect width="192" height="192" rx="40" fill="#0f172a"/>
+  <rect width="192" height="192" rx="40" fill="url(#grad)" opacity="0.3"/>
+  <path d="M28 56a12 12 0 0112-12h112a12 12 0 0112 12v80a12 12 0 01-12 12H40a12 12 0 01-12-12V56z" stroke="#3b82f6" stroke-width="4" fill="none"/>
+  <path d="M72 148l-4 8H124l-4-8" stroke="#3b82f6" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M40 136h112" stroke="#3b82f6" stroke-width="4" stroke-linecap="round"/>
+  <rect x="44" y="64" width="46" height="36" rx="4" fill="#1e293b" stroke="#334155" stroke-width="2"/>
+  <rect x="102" y="64" width="46" height="36" rx="4" fill="#1e293b" stroke="#334155" stroke-width="2"/>
+  <path d="M62 82l10-6v12l-10-6z" fill="#3b82f6"/>
+  <path d="M120 82l10-6v12l-10-6z" fill="#3b82f6"/>
+  <defs>
+    <linearGradient id="grad" x1="0" y1="0" x2="192" y2="192">
+      <stop offset="0%" stop-color="#3b82f6"/>
+      <stop offset="100%" stop-color="#6366f1"/>
+    </linearGradient>
+  </defs>
+</svg>
