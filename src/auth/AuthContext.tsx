@@ -5,6 +5,7 @@ import React, {
   useMemo,
   useState,
 } from 'react';
+import type { accounts as GISAccounts } from 'google-one-tap';
 import type { AuthUser } from '../types';
 import {
   decodeGoogleCredential,
@@ -13,14 +14,28 @@ import {
   clearPersistedAuthUser,
 } from './googleAuth';
 
+// Allow window.google to be typed without relying on UMD globals.
+declare global {
+  interface Window {
+    google?: { accounts: GISAccounts };
+  }
+}
+
 // ─── Context Shape ─────────────────────────────────────────────────────────
 
 export interface AuthContextValue {
   user: AuthUser | null;
   isLoading: boolean;
-  /** Handles credential (JWT ID-token) sign-in. Returns true on success. */
+  /**
+   * Accepts a raw Google ID token (JWT string) from a GIS credential response,
+   * decodes it, persists the user, and updates React state.
+   * Returns true on success, false if the credential is invalid/expired.
+   */
   signIn: (credential: string) => boolean;
-  /** Handles direct user-object sign-in (implicit / userinfo flow). */
+  /**
+   * Accepts a pre-decoded AuthUser object (e.g. from session restore).
+   * Persists and sets state directly without decoding a JWT.
+   */
   setUser: (user: AuthUser) => void;
   signOut: () => void;
   error: string | null;
@@ -39,7 +54,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Restore session on mount
+  // Restore session persisted in sessionStorage from a previous page load.
   useEffect(() => {
     const persisted = loadPersistedAuthUser();
     if (persisted) {
@@ -48,33 +63,17 @@ export function AuthProvider({ children }: AuthProviderProps) {
     setIsLoading(false);
   }, []);
 
-  // Listen for custom auth event dispatched by GoogleSignInButton (implicit flow)
-  useEffect(() => {
-    const handler = (e: Event) => {
-      const detail = (e as CustomEvent<AuthUser>).detail;
-      setUserState(detail);
-      setError(null);
-    };
-    window.addEventListener('sv:auth:login', handler);
-    return () => window.removeEventListener('sv:auth:login', handler);
-  }, []);
-
-  /** For credential (JWT ID token) flow */
+  /**
+   * Decodes a Google ID token (JWT) returned by the GIS credential callback.
+   * This is the primary sign-in path used by GoogleSignInButton.
+   *
+   * Security note: jwt-decode performs client-side decoding only — it does NOT
+   * verify the JWT signature. This is acceptable for this frontend-only PWA
+   * where the identity is used solely for UI display and local session scoping.
+   * If a backend is added, ID tokens must be verified server-side.
+   */
   const signIn = useCallback((credential: string): boolean => {
     setError(null);
-
-    // Sentinel used by implicit flow (user already persisted)
-    if (credential === '__implicit__') {
-      const persisted = loadPersistedAuthUser();
-      if (persisted) {
-        setUserState(persisted);
-        return true;
-      }
-      setError('Sign-in failed. Please try again.');
-      return false;
-    }
-
-    // JWT ID-token flow
     const decoded = decodeGoogleCredential(credential);
     if (!decoded) {
       setError('Sign-in failed. The credential was invalid or expired. Please try again.');
@@ -85,7 +84,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
     return true;
   }, []);
 
-  /** For implicit/userinfo flow: receive a complete AuthUser object */
+  /** Receives a complete, pre-decoded AuthUser (used by GoogleSignInButton directly). */
   const setUser = useCallback((u: AuthUser) => {
     setUserState(u);
     persistAuthUser(u);
@@ -96,6 +95,15 @@ export function AuthProvider({ children }: AuthProviderProps) {
     setUserState(null);
     clearPersistedAuthUser();
     setError(null);
+
+    // Revoke GIS session state so the account chooser appears on next sign-in.
+    if (window.google?.accounts?.id) {
+      try {
+        window.google.accounts.id.disableAutoSelect();
+      } catch {
+        // GIS may not be loaded if the user never clicked sign-in this session.
+      }
+    }
   }, []);
 
   const value = useMemo<AuthContextValue>(

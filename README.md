@@ -27,7 +27,7 @@ A production-quality, responsive Progressive Web App (PWA) for monitoring multip
 | Build | Vite 5 |
 | State | Zustand |
 | Storage | IndexedDB via `idb` |
-| Auth | Google OAuth 2.0 (implicit flow, `openid profile email`) |
+| Auth | Google Identity Services (GIS) popup — `openid profile email` |
 | PWA | vite-plugin-pwa (Workbox) |
 | Testing | Vitest + Testing Library |
 
@@ -56,60 +56,58 @@ VITE_GOOGLE_CLIENT_ID=your-google-client-id-here.apps.googleusercontent.com
 
 ---
 
-## Google OAuth Setup
+## Google Authentication Setup (GIS)
+
+Stream View uses **Google Identity Services (GIS)** for authentication — the modern replacement for the legacy OAuth implicit flow. GIS returns an ID token (JWT) directly to a JavaScript callback in the browser via a popup, with **no redirect URI** required.
 
 ### 1. Create a Google Cloud project
 
 1. Go to [Google Cloud Console](https://console.cloud.google.com/)
 2. Create a new project (or select an existing one)
-3. Enable the **Google Identity** API (not required for basic OAuth, but good practice)
+3. Navigate to **APIs & Services → Google Auth Platform** (or **Credentials**)
 
 ### 2. Create OAuth 2.0 credentials
 
-1. Navigate to **APIs & Services → Credentials**
-2. Click **Create Credentials → OAuth 2.0 Client ID**
-3. Application type: **Web application**
-4. Name: `Stream View` (or any name)
+1. Click **Create Credentials → OAuth 2.0 Client ID**
+2. Application type: **Web application**
+3. Name: `Stream View Web`
 
 ### 3. Configure Authorized JavaScript Origins
 
-Add the origins where your app will run:
+GIS popup mode requires **only** Authorized JavaScript Origins — **no Redirect URIs**.
 
-**Development:**
+**Local development:**
 ```
 http://localhost:5173
 http://localhost:4173
 ```
 
-**Production:**
+**Production (Vercel):**
 ```
-https://your-production-domain.com
-```
-
-### 4. Configure Authorized Redirect URIs
-
-Add the OAuth callback URLs:
-
-**Development:**
-```
-http://localhost:5173/auth/callback
-http://localhost:4173/auth/callback
+https://stream-view-xi.vercel.app
 ```
 
-**Production:**
-```
-https://your-production-domain.com/auth/callback
-```
+Add any other deployment domains here as needed.
 
-### 5. Required Environment Variable
+> ⚠️ **Do NOT add Authorized Redirect URIs.** The GIS popup flow does not use redirect URIs. Adding `/auth/callback` is no longer necessary and has been removed from the codebase.
+
+### 4. Required Environment Variable
 
 | Variable | Description | Example |
 |---|---|---|
 | `VITE_GOOGLE_CLIENT_ID` | Google OAuth 2.0 Client ID (public — safe to expose in frontend) | `123456789.apps.googleusercontent.com` |
 
-> **Important:** The Client ID is a public identifier, not a secret. It is safe to include in frontend code and in environment variables prefixed with `VITE_`. **Never** add a Client Secret to frontend code.
+> **Important:** The Client ID is a **public identifier**, not a secret. It is intentionally included in frontend code (prefixed `VITE_` for Vite). **Never** add a Client Secret to frontend code.
 
-### OAuth Scopes Requested
+### 5. Vercel Environment Variable
+
+In your Vercel project dashboard:
+1. Go to **Settings → Environment Variables**
+2. Add: `VITE_GOOGLE_CLIENT_ID` = `your-client-id.apps.googleusercontent.com`
+3. Set scope: **Production** (and Preview if desired)
+4. Redeploy for the variable to take effect
+
+### 6. OAuth Scopes Requested
 
 Only the minimum scopes required to identify the user:
 
@@ -120,6 +118,29 @@ Only the minimum scopes required to identify the user:
 | `email` | Email address (for display) |
 
 **No YouTube, Drive, or any other Google service scopes are requested.**
+
+### 7. Authentication Flow
+
+```
+User clicks "Continue with Google"
+  → GIS loads the sign-in popup (accounts.google.com/gsi/client)
+  → User selects account and consents
+  → GIS calls our JS callback with a signed ID token (JWT)
+  → jwt-decode extracts profile fields (sub, name, email, picture)
+  → User state is set in React context + persisted to sessionStorage
+  → App redirects to the Stream View dashboard
+```
+
+### 8. Security Limitations
+
+The ID token is **decoded client-side** using `jwt-decode`. This extracts the payload but does **not** cryptographically verify the token's signature against Google's public keys.
+
+For this frontend-only PWA — where identity is used only for UI display and to scope saved sessions in local IndexedDB — this is acceptable.
+
+**If you add a backend** that makes decisions based on the user's identity (server-side API calls, billing, data access), you must:
+1. Send the raw ID token to your backend
+2. Verify it server-side using Google's token introspection API or a JWT library with Google's JWKS endpoint
+3. Upgrade to an authorization-code flow with PKCE for full security
 
 ---
 

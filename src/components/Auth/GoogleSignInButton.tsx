@@ -1,209 +1,233 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import type { CredentialResponse, accounts as GISAccounts } from 'google-one-tap';
 import { useAuth } from '../../hooks/useAuth';
 import { useAppStore } from '../../store/useAppStore';
-import { persistAuthUser } from '../../auth/googleAuth';
-import type { AuthUser } from '../../types';
+import { decodeGoogleCredential } from '../../auth/googleAuth';
+
+// Extend window so we can access the GIS global loaded via the external script.
+declare global {
+  interface Window {
+    google?: { accounts: GISAccounts };
+  }
+}
+
+/**
+ * "Continue with Google" button — Google Identity Services (GIS) popup flow.
+ *
+ * ── How it works ──────────────────────────────────────────────────────────
+ * 1. The GIS script (accounts.google.com/gsi/client) is loaded once, lazily.
+ * 2. google.accounts.id.initialize() registers a callback and the Client ID.
+ * 3. google.accounts.id.renderButton() renders Google's official button inside
+ *    our container div. Clicking it opens the GIS popup (no redirect_uri
+ *    required — only Authorized JavaScript Origins must be configured).
+ * 4. After the user authenticates, GIS calls our callback with a CredentialResponse
+ *    containing a signed Google ID token (JWT).
+ * 5. We decode the JWT with jwt-decode (client-side only — see security note),
+ *    extract the minimum profile fields, and store them in app state.
+ *
+ * ── Security note ─────────────────────────────────────────────────────────
+ * The ID token is decoded client-side with jwt-decode. This extracts the
+ * payload but does NOT cryptographically verify the token's signature.
+ * For this frontend-only PWA — where we only use the profile for UI display
+ * and to scope saved sessions in local IndexedDB — this is acceptable.
+ *
+ * If StreamView ever adds a backend that makes decisions based on the user's
+ * identity (e.g., API access, server-side data, billing), the ID token must
+ * be sent to the backend and verified server-side via Google's token
+ * introspection endpoint or using a JWT library with Google's public keys.
+ *
+ * ── Scopes ────────────────────────────────────────────────────────────────
+ * GIS `google.accounts.id` issues ID tokens with openid + profile + email
+ * by default. No YouTube, Drive, or any other Google service permission is
+ * requested or granted.
+ *
+ * ── Idempotency ───────────────────────────────────────────────────────────
+ * The GIS script is loaded once (guarded by element ID 'gis-script').
+ * The button is rendered once per mount (guarded by `renderedRef`).
+ * Re-renders do not re-initialize or re-inject the script.
+ */
+
+const GIS_SCRIPT_ID = 'gis-script';
+const GIS_SCRIPT_SRC = 'https://accounts.google.com/gsi/client';
 
 interface GoogleSignInButtonProps {
   onSuccess?: () => void;
   onError?: (msg: string) => void;
 }
 
-/**
- * "Continue with Google" button.
- *
- * Uses the OAuth 2.0 implicit flow to obtain an access token via a popup,
- * then calls Google's /userinfo endpoint to retrieve the user's profile.
- *
- * Scopes requested: openid profile email — the minimum required to identify
- * the user. No YouTube, Drive, or any other Google service permissions are
- * requested.
- *
- * The Google OAuth Client ID (a public identifier, NOT a secret) is read
- * from the VITE_GOOGLE_CLIENT_ID environment variable.
- */
 export function GoogleSignInButton({ onSuccess, onError }: GoogleSignInButtonProps) {
+  const buttonContainerRef = useRef<HTMLDivElement>(null);
+  const renderedRef = useRef(false);     // prevents double renderButton() on strict-mode double-invoke
+  const callbackRef = useRef<(response: CredentialResponse) => void>(() => {});
+
   const { setUser } = useAuth();
   const addToast = useAppStore((s) => s.addToast);
-  const [isLoading, setIsLoading] = useState(false);
+  const [scriptError, setScriptError] = useState(false);
+  const [isInitializing, setIsInitializing] = useState(true);
 
-  const handleClick = useCallback(async () => {
-    const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined;
+  const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined;
+  const isClientIdMissing =
+    !clientId || clientId === 'your-google-client-id-here.apps.googleusercontent.com';
 
-    if (!clientId || clientId === 'your-google-client-id-here.apps.googleusercontent.com') {
-      const msg =
-        'Google Client ID is not configured. Create a .env.local file with VITE_GOOGLE_CLIENT_ID. See README for setup instructions.';
-      onError?.(msg);
-      addToast('error', msg, 10000);
-      return;
-    }
+  // Keep callbackRef current so GIS always calls the latest closure
+  // without needing to re-initialize after every React render.
+  const handleCredentialResponse = useCallback(
+    (response: CredentialResponse) => {
+      if (!response.credential) {
+        const msg = 'Sign-in failed: no credential received from Google.';
+        onError?.(msg);
+        return;
+      }
 
-    setIsLoading(true);
-    try {
-      const accessToken = await requestGoogleAccessToken(clientId);
-      const profile = await fetchUserProfile(accessToken);
-      const user: AuthUser = {
-        sub: profile.sub,
-        name: profile.name,
-        email: profile.email,
-        picture: profile.picture,
-        given_name: profile.given_name,
-      };
+      const user = decodeGoogleCredential(response.credential);
+      if (!user) {
+        const msg = 'Sign-in failed: the credential was invalid or expired. Please try again.';
+        onError?.(msg);
+        return;
+      }
+
       setUser(user);
-      persistAuthUser(user);
       addToast('success', `Welcome, ${user.given_name || user.name}!`);
       onSuccess?.();
-    } catch (err) {
-      const msg =
-        err instanceof Error ? err.message : 'Sign-in failed. Please try again.';
-      console.error('[Auth] Sign-in error:', err);
-      onError?.(msg);
-    } finally {
-      setIsLoading(false);
-    }
-  }, [setUser, addToast, onSuccess, onError]);
-
-  return (
-    <button
-      type="button"
-      onClick={() => void handleClick()}
-      disabled={isLoading}
-      aria-label="Continue with Google"
-      className="
-        w-full flex items-center justify-center gap-3
-        bg-white text-gray-800 font-medium
-        px-6 py-3 rounded-xl
-        border border-gray-200
-        hover:bg-gray-50 active:bg-gray-100
-        focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900
-        transition-colors duration-150
-        disabled:opacity-50 disabled:cursor-not-allowed
-        min-h-[48px]
-        select-none
-      "
-    >
-      {isLoading ? (
-        <div className="w-5 h-5 border-2 border-gray-400 border-t-transparent rounded-full animate-spin" />
-      ) : (
-        <>
-          <GoogleLogo />
-          <span>Continue with Google</span>
-        </>
-      )}
-    </button>
+    },
+    [setUser, addToast, onSuccess, onError]
   );
-}
 
-// ─── Google G logo ─────────────────────────────────────────────────────────
+  useEffect(() => {
+    callbackRef.current = handleCredentialResponse;
+  }, [handleCredentialResponse]);
 
-function GoogleLogo() {
-  return (
-    <svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
-      <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
-      <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
-      <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
-      <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
-    </svg>
-  );
-}
+  // Render the GIS button into the container div.
+  // Called once after the GIS script is ready.
+  const renderGISButton = useCallback(() => {
+    if (renderedRef.current) return;
+    if (!buttonContainerRef.current) return;
+    if (!window.google?.accounts?.id) return;
+    if (isClientIdMissing || !clientId) return;
 
-// ─── OAuth Helpers ─────────────────────────────────────────────────────────
+    renderedRef.current = true;
+    setIsInitializing(false);
 
-interface GoogleUserInfo {
-  sub: string;
-  name: string;
-  email: string;
-  picture: string;
-  given_name: string;
-}
+    // Stable wrapper so GIS callback always uses the latest closure ref.
+    const stableCallback = (response: CredentialResponse) => {
+      callbackRef.current(response);
+    };
 
-/**
- * Opens a Google OAuth2 popup and resolves with an access token.
- * Uses the implicit (token) response type — no client secret is needed.
- */
-function requestGoogleAccessToken(clientId: string): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const redirectUri = `${window.location.origin}/auth/callback`;
-    const params = new URLSearchParams({
+    window.google.accounts.id.initialize({
       client_id: clientId,
-      redirect_uri: redirectUri,
-      response_type: 'token',
-      scope: 'openid profile email',
-      prompt: 'select_account',
+      callback: stableCallback,
+      cancel_on_tap_outside: true,
+      context: 'signin',
+      itp_support: true, // Supports Intelligent Tracking Prevention (Safari)
     });
 
-    const authUrl = `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
-    const width = 520;
-    const height = 620;
-    const left = Math.max(0, Math.round((window.screen.width - width) / 2));
-    const top = Math.max(0, Math.round((window.screen.height - height) / 2));
+    window.google.accounts.id.renderButton(buttonContainerRef.current, {
+      type: 'standard',
+      theme: 'outline',
+      size: 'large',
+      text: 'continue_with',
+      shape: 'rectangular',
+      // Width matches the login card — GIS clamps to its min/max internally.
+      width: Math.min(buttonContainerRef.current.offsetWidth || 400, 400),
+      logo_alignment: 'left',
+    });
+  }, [clientId, isClientIdMissing]);
 
-    const popup = window.open(
-      authUrl,
-      'google-oauth-popup',
-      `width=${width},height=${height},left=${left},top=${top},scrollbars=yes,resizable=yes`
-    );
-
-    if (!popup) {
-      reject(
-        new Error(
-          'Popup was blocked. Please allow popups for this site in your browser settings and try again.'
-        )
-      );
+  // Load the GIS script exactly once, idempotently.
+  useEffect(() => {
+    if (isClientIdMissing) {
+      setIsInitializing(false);
       return;
     }
 
-    let settled = false;
-    const settle = (fn: () => void) => {
-      if (settled) return;
-      settled = true;
-      clearInterval(interval);
-      clearTimeout(timeout);
-      fn();
-    };
+    // Already loaded
+    if (window.google?.accounts?.id) {
+      renderGISButton();
+      return;
+    }
 
-    const interval = setInterval(() => {
-      try {
-        if (popup.closed) {
-          settle(() => reject(new Error('Sign-in was cancelled.')));
-          return;
-        }
-
-        const url = popup.location.href;
-        // After the redirect, the popup URL will contain our origin
-        if (url.startsWith(redirectUri) || url.includes('access_token=')) {
-          const fragment = popup.location.hash.replace(/^#/, '');
-          const fp = new URLSearchParams(fragment);
-          const token = fp.get('access_token');
-          const err = fp.get('error');
-
-          popup.close();
-
-          settle(() => {
-            if (err) reject(new Error(`Google denied access: ${err}`));
-            else if (token) resolve(token);
-            else reject(new Error('No access token in the response.'));
-          });
-        }
-      } catch {
-        // Cross-origin — popup is on accounts.google.com; ignore until redirect
+    // Script tag already injected (e.g. HMR, StrictMode second pass)
+    const existing = document.getElementById(GIS_SCRIPT_ID);
+    if (existing) {
+      if (window.google?.accounts?.id) {
+        renderGISButton();
+      } else {
+        existing.addEventListener('load', renderGISButton, { once: true });
       }
-    }, 300);
+      return () => existing.removeEventListener('load', renderGISButton);
+    }
 
-    // 5-minute timeout
-    const timeout = setTimeout(() => {
-      if (!popup.closed) popup.close();
-      settle(() => reject(new Error('Sign-in timed out. Please try again.')));
-    }, 5 * 60 * 1000);
-  });
-}
+    // First load
+    const script = document.createElement('script');
+    script.id = GIS_SCRIPT_ID;
+    script.src = GIS_SCRIPT_SRC;
+    script.async = true;
+    script.defer = true;
+    script.onload = renderGISButton;
+    script.onerror = () => {
+      setScriptError(true);
+      setIsInitializing(false);
+      onError?.(
+        'Failed to load Google Sign-In. Please check your network connection and try refreshing.'
+      );
+    };
+    document.head.appendChild(script);
 
-async function fetchUserProfile(accessToken: string): Promise<GoogleUserInfo> {
-  const res = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
-    headers: { Authorization: `Bearer ${accessToken}` },
-  });
-  if (!res.ok) {
-    throw new Error(`Failed to retrieve user profile (HTTP ${res.status}).`);
+    return () => {
+      script.removeEventListener('load', renderGISButton);
+    };
+  }, [isClientIdMissing, renderGISButton, onError]);
+
+  // ── Render ───────────────────────────────────────────────────────────────
+
+  if (isClientIdMissing) {
+    return (
+      <div
+        role="alert"
+        className="p-4 rounded-xl bg-amber-950/40 border border-amber-800/50 text-amber-300 text-sm"
+      >
+        <p className="font-medium">Google Client ID not configured</p>
+        <p className="mt-1 text-xs text-amber-400/80">
+          Set{' '}
+          <code className="font-mono bg-amber-900/40 px-1 rounded">VITE_GOOGLE_CLIENT_ID</code> in
+          your environment. See the README for setup instructions.
+        </p>
+      </div>
+    );
   }
-  return res.json() as Promise<GoogleUserInfo>;
+
+  if (scriptError) {
+    return (
+      <div
+        role="alert"
+        className="p-4 rounded-xl bg-red-950/40 border border-red-800/50 text-red-300 text-sm"
+      >
+        Failed to load Google Sign-In. Check your network connection and refresh the page.
+      </div>
+    );
+  }
+
+  return (
+    <div className="w-full min-h-[48px] flex items-center justify-center">
+      {/* Spinner shown while GIS script is loading */}
+      {isInitializing && (
+        <div
+          className="w-5 h-5 border-2 border-slate-600 border-t-slate-300 rounded-full animate-spin"
+          aria-label="Loading Google Sign-In…"
+          role="status"
+        />
+      )}
+      {/*
+        GIS renders its own button element inside this div.
+        The div is always in the DOM so the ref is stable across renders.
+        visibility:hidden keeps the space reserved while the script loads.
+      */}
+      <div
+        ref={buttonContainerRef}
+        className="w-full"
+        style={{ visibility: isInitializing ? 'hidden' : 'visible' }}
+        aria-label="Sign in with Google"
+      />
+    </div>
+  );
 }
