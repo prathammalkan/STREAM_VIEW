@@ -8,7 +8,7 @@ export function Dashboard() {
       {/* Hero */}
       <div className="text-center space-y-2">
         <h1 className="text-3xl sm:text-4xl font-bold text-white tracking-tight">
-          MultiView Monitor
+          Stream View
         </h1>
         <p className="text-slate-400 text-base sm:text-lg max-w-md mx-auto">
           Watch and monitor multiple YouTube videos in one workspace.

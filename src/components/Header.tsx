@@ -17,11 +17,11 @@ export function Header() {
           type="button"
           onClick={() => setView('dashboard')}
           className="flex items-center gap-2.5 group focus:outline-none focus-visible:ring-2 focus-visible:ring-brand rounded-lg"
-          aria-label="MultiView Monitor — go to dashboard"
+          aria-label="Stream View — go to dashboard"
         >
           <MonitorIcon />
           <span className="font-semibold text-white text-base hidden sm:block">
-            MultiView Monitor
+            Stream View
           </span>
         </button>
 

@@ -1,4 +1,4 @@
-# MultiView Monitor
+# Stream View
 
 A production-quality, responsive Progressive Web App (PWA) for monitoring multiple YouTube videos simultaneously in a dynamic grid dashboard.
 
@@ -69,7 +69,7 @@ VITE_GOOGLE_CLIENT_ID=your-google-client-id-here.apps.googleusercontent.com
 1. Navigate to **APIs & Services → Credentials**
 2. Click **Create Credentials → OAuth 2.0 Client ID**
 3. Application type: **Web application**
-4. Name: `MultiView Monitor` (or any name)
+4. Name: `Stream View` (or any name)
 
 ### 3. Configure Authorized JavaScript Origins
 

@@ -9,8 +9,8 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'icons/*.png'],
       manifest: {
-        name: 'MultiView Monitor',
-        short_name: 'MultiView',
+        name: 'Stream View',
+        short_name: 'Stream View',
         description: 'Watch and monitor multiple YouTube videos in one workspace.',
         theme_color: '#0f172a',
         background_color: '#0f172a',

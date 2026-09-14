@@ -221,11 +221,11 @@ export function useYouTubePlayer(
     const handleStopAll = () => {
       try { playerRef.current?.pauseVideo(); } catch { /* ignore */ }
     };
-    window.addEventListener('mvm:player:start-all', handleStartAll);
-    window.addEventListener('mvm:player:stop-all', handleStopAll);
+    window.addEventListener('sv:player:start-all', handleStartAll);
+    window.addEventListener('sv:player:stop-all', handleStopAll);
     return () => {
-      window.removeEventListener('mvm:player:start-all', handleStartAll);
-      window.removeEventListener('mvm:player:stop-all', handleStopAll);
+      window.removeEventListener('sv:player:start-all', handleStartAll);
+      window.removeEventListener('sv:player:stop-all', handleStopAll);
     };
   }, []);
 

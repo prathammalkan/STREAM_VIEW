@@ -55,8 +55,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
       setUserState(detail);
       setError(null);
     };
-    window.addEventListener('mvm:auth:login', handler);
-    return () => window.removeEventListener('mvm:auth:login', handler);
+    window.addEventListener('sv:auth:login', handler);
+    return () => window.removeEventListener('sv:auth:login', handler);
   }, []);
 
   /** For credential (JWT ID token) flow */

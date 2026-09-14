@@ -44,7 +44,7 @@ export function GlobalControls() {
 
   const handleStartAll = () => {
     // Dispatch a custom event that each VideoTile listens to via useYouTubePlayer
-    window.dispatchEvent(new CustomEvent('mvm:player:start-all'));
+    window.dispatchEvent(new CustomEvent('sv:player:start-all'));
     addToast(
       'info',
       'Requesting playback on all tiles (muted). Browser autoplay policies may require manual interaction.'
@@ -52,7 +52,7 @@ export function GlobalControls() {
   };
 
   const handleStopAll = () => {
-    window.dispatchEvent(new CustomEvent('mvm:player:stop-all'));
+    window.dispatchEvent(new CustomEvent('sv:player:stop-all'));
     addToast('info', 'Paused all players.');
   };
 

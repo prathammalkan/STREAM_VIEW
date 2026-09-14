@@ -1,4 +1,4 @@
-# MultiView Monitor — Icon Placeholder
+# Stream View — Icon Placeholder
 
 This directory should contain PWA icon files.
 

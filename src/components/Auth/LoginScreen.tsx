@@ -26,7 +26,7 @@ export function LoginScreen() {
             <MonitorIcon />
           </div>
           <h1 className="text-3xl font-bold text-white tracking-tight">
-            MultiView Monitor
+            Stream View
           </h1>
           <p className="mt-2 text-slate-400 text-sm leading-relaxed">
             Watch and monitor multiple YouTube videos<br />in one workspace.
@@ -66,7 +66,7 @@ export function LoginScreen() {
 
         {/* Footer */}
         <p className="mt-8 text-center text-xs text-slate-600">
-          MultiView Monitor — a legitimate multi-video monitoring dashboard.
+          Stream View — a legitimate multi-video monitoring dashboard.
         </p>
       </div>
     </div>
