@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { CredentialResponse, accounts as GISAccounts } from 'google-one-tap';
 import { useAuth } from '../../hooks/useAuth';
 import { useAppStore } from '../../store/useAppStore';
-import { decodeGoogleCredential } from '../../auth/googleAuth';
 
 // Extend window so we can access the GIS global loaded via the external script.
 declare global {
@@ -60,7 +59,7 @@ export function GoogleSignInButton({ onSuccess, onError }: GoogleSignInButtonPro
   const renderedRef = useRef(false);     // prevents double renderButton() on strict-mode double-invoke
   const callbackRef = useRef<(response: CredentialResponse) => void>(() => {});
 
-  const { setUser } = useAuth();
+  const { signIn } = useAuth();
   const addToast = useAppStore((s) => s.addToast);
   const [scriptError, setScriptError] = useState(false);
   const [isInitializing, setIsInitializing] = useState(true);
@@ -79,18 +78,17 @@ export function GoogleSignInButton({ onSuccess, onError }: GoogleSignInButtonPro
         return;
       }
 
-      const user = decodeGoogleCredential(response.credential);
-      if (!user) {
+      const ok = signIn(response.credential);
+      if (!ok) {
         const msg = 'Sign-in failed: the credential was invalid or expired. Please try again.';
         onError?.(msg);
         return;
       }
 
-      setUser(user);
-      addToast('success', `Welcome, ${user.given_name || user.name}!`);
+      addToast('success', 'Signed in with Google!');
       onSuccess?.();
     },
-    [setUser, addToast, onSuccess, onError]
+    [signIn, addToast, onSuccess, onError]
   );
 
   useEffect(() => {

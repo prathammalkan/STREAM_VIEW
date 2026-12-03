@@ -7,7 +7,7 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'icons/*.png'],
+      includeAssets: ['favicon.ico', 'icons/apple-touch-icon.png', 'icons/*.png', 'icons/*.svg'],
       manifest: {
         name: 'Stream View',
         short_name: 'Stream View',
@@ -17,6 +17,11 @@ export default defineConfig({
         display: 'standalone',
         start_url: '/',
         icons: [
+          {
+            src: 'icons/favicon.svg',
+            sizes: 'any',
+            type: 'image/svg+xml',
+          },
           {
             src: 'icons/icon-192x192.png',
             sizes: '192x192',
@@ -37,18 +42,8 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
-        runtimeCaching: [
-          {
-            urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
-            handler: 'CacheFirst',
-            options: {
-              cacheName: 'google-fonts-cache',
-              expiration: { maxEntries: 10, maxAgeSeconds: 60 * 60 * 24 * 365 },
-            },
-          },
-        ],
         navigateFallback: 'index.html',
-        navigateFallbackDenylist: [/^\/api\//],
+        navigateFallbackDenylist: [/^\/api\//, /^\/icons\//, /\.[a-z0-9]+$/i],
       },
     }),
   ],

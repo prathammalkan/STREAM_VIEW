@@ -1,4 +1,5 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useRef } from 'react';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
 import type { VideoEntry, DuplicateGroup } from '../../types';
 
 interface DuplicateDialogProps {
@@ -16,6 +17,8 @@ export function DuplicateDialog({
 }: DuplicateDialogProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
 
+  useFocusTrap(dialogRef, onCancel);
+
   // Find duplicate video IDs
   const seen = new Map<string, number>();
   duplicates.forEach((v) => seen.set(v.videoId, (seen.get(v.videoId) ?? 0) + 1));
@@ -25,37 +28,6 @@ export function DuplicateDialog({
       videoId,
       indices: Array.from({ length: count }, (_, i) => i),
     }));
-
-  // Trap focus inside dialog
-  useEffect(() => {
-    const el = dialogRef.current;
-    if (!el) return;
-    const focusable = el.querySelectorAll<HTMLElement>(
-      'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
-    );
-    focusable[0]?.focus();
-
-    const handleTab = (e: KeyboardEvent) => {
-      if (e.key !== 'Tab') return;
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (e.shiftKey ? document.activeElement === first : document.activeElement === last) {
-        e.preventDefault();
-        (e.shiftKey ? last : first).focus();
-      }
-    };
-
-    const handleEsc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onCancel();
-    };
-
-    document.addEventListener('keydown', handleTab);
-    document.addEventListener('keydown', handleEsc);
-    return () => {
-      document.removeEventListener('keydown', handleTab);
-      document.removeEventListener('keydown', handleEsc);
-    };
-  }, [onCancel]);
 
   return (
     <div
@@ -87,7 +59,7 @@ export function DuplicateDialog({
             <h2 id="dup-dialog-title" className="text-base font-semibold text-white">
               Duplicate videos detected
             </h2>
-            <p id="dup-dialog-desc" className="text-sm text-slate-400 mt-1">
+            <p id="dup-dialog-desc" className="text-sm text-slate-300 mt-1">
               {dupGroups.length} video ID{dupGroups.length !== 1 ? 's appear' : ' appears'} more than once.
               How would you like to proceed?
             </p>
@@ -98,7 +70,7 @@ export function DuplicateDialog({
         <ul className="mb-5 space-y-1 bg-slate-800/60 rounded-lg p-3 text-xs font-mono">
           {dupGroups.map((g) => (
             <li key={g.videoId} className="flex items-center justify-between gap-2">
-              <span className="text-slate-300 truncate">{g.videoId}</span>
+              <span className="text-slate-200 truncate">{g.videoId}</span>
               <span className="flex-shrink-0 text-amber-400 font-semibold">×{g.indices.length}</span>
             </li>
           ))}
@@ -123,7 +95,7 @@ export function DuplicateDialog({
           <button
             type="button"
             onClick={onCancel}
-            className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-transparent hover:bg-slate-800 text-slate-400 text-sm font-medium transition-colors min-h-[44px] focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-600 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900"
+            className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-transparent hover:bg-slate-800 text-slate-300 text-sm font-medium transition-colors min-h-[44px] focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-600 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900"
           >
             Cancel
           </button>

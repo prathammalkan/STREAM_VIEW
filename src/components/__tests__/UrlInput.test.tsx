@@ -11,7 +11,6 @@ vi.mock('../../hooks/useAuth', () => ({
     user: { sub: 'test-user', name: 'Test', email: 't@t.com', picture: '', given_name: 'Test' },
     isLoading: false,
     signIn: vi.fn(),
-    setUser: vi.fn(),
     signOut: vi.fn(),
     error: null,
   }),
@@ -27,6 +26,7 @@ vi.mock('../../hooks/useSessions', () => ({
     renameSession: vi.fn(),
     deleteSession: vi.fn(),
     updateSessionVideos: vi.fn(),
+    clearAllSessions: vi.fn(),
   }),
 }));
 
@@ -38,6 +38,7 @@ const CREATE_BTN_LABEL = /create video grid from pasted urls/i;
 describe('UrlInput', () => {
   beforeEach(() => {
     act(() => {
+      useAppStore.getState().setView('dashboard');
       useAppStore.getState().setRawInput('');
       useAppStore.getState().clearVideos();
     });
@@ -82,6 +83,25 @@ describe('UrlInput', () => {
     expect(useAppStore.getState().view).toBe('grid');
     expect(useAppStore.getState().videos).toHaveLength(1);
     expect(useAppStore.getState().videos[0].videoId).toBe('dQw4w9WgXcQ');
+  });
+
+  it('preserves mixed invalid URLs for review before entering grid', async () => {
+    const user = userEvent.setup({ delay: null });
+    render(<UrlInput />);
+    const textarea = screen.getByRole('textbox');
+    await user.click(textarea);
+    await user.paste(
+      'https://www.youtube.com/watch?v=dQw4w9WgXcQ\nhttps://vimeo.com/123'
+    );
+    await user.click(screen.getByRole('button', { name: CREATE_BTN_LABEL }));
+
+    expect(useAppStore.getState().view).toBe('dashboard');
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    const continueBtn = screen.getByRole('button', { name: /continue with 1 valid video/i });
+    await user.click(continueBtn);
+
+    expect(useAppStore.getState().view).toBe('grid');
+    expect(useAppStore.getState().videos).toHaveLength(1);
   });
 
   it('enforces maximum 12 URLs', async () => {

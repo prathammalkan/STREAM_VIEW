@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   extractVideoId,
+  parseLine,
   parseAndValidateUrls,
   removeDuplicates,
   enforceMaxTiles,
@@ -95,9 +96,35 @@ describe('extractVideoId', () => {
   });
 
   it('returns null for /live/ URL with an ID containing invalid characters', () => {
-    // A 16-char segment: the regex still grabs the first 11 but YOUTUBE_VIDEO_ID_REGEX
-    // rejects any non [\w-] characters. Dots are not in [\w-] so this is rejected.
     expect(extractVideoId('https://www.youtube.com/live/invalid.id!')).toBeNull();
+  });
+
+  it('supports m.youtube.com and youtube-nocookie.com hosts', () => {
+    expect(extractVideoId('https://m.youtube.com/watch?v=dQw4w9WgXcQ')).toBe('dQw4w9WgXcQ');
+    expect(extractVideoId('https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ')).toBe('dQw4w9WgXcQ');
+  });
+
+  it('rejects >11-char malformed video IDs instead of truncating', () => {
+    expect(extractVideoId('https://www.youtube.com/watch?v=dQw4w9WgXcQ123')).toBeNull();
+    expect(extractVideoId('https://www.youtube.com/live/dQw4w9WgXcQ123')).toBeNull();
+    expect(extractVideoId('https://youtu.be/dQw4w9WgXcQ123')).toBeNull();
+  });
+
+  it('rejects nested YouTube URLs inside unrelated query parameters', () => {
+    expect(
+      extractVideoId('https://www.youtube.com/watch?next=https://youtu.be/dQw4w9WgXcQ')
+    ).toBeNull();
+  });
+
+  it('rejects insecure http:// URLs', () => {
+    expect(extractVideoId('http://www.youtube.com/watch?v=dQw4w9WgXcQ')).toBeNull();
+    expect(parseLine('http://www.youtube.com/watch?v=dQw4w9WgXcQ').videoId).toBeNull();
+  });
+
+  it('parseLine rejects non-YouTube domains even with embedded YouTube IDs', () => {
+    const res = parseLine('https://evil.com/?youtu.be/dQw4w9WgXcQ');
+    expect(res.videoId).toBeNull();
+    expect(res.reason).toMatch(/not a YouTube URL/i);
   });
 });
 

@@ -22,7 +22,6 @@ export interface PlayerState {
   muted: boolean;
   error: PlayerError | null;
   retryCount: number;
-  qualityLabel: string | null;
 }
 
 export type PlayerErrorCode =

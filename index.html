@@ -2,18 +2,63 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/icons/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#0f172a" />
-    <meta name="description" content="Watch and monitor multiple YouTube videos in one workspace." />
+    <title>Stream View — Multi-Stream YouTube Video Grid Dashboard</title>
+    <meta
+      name="description"
+      content="Watch and monitor up to 12 YouTube videos and livestreams simultaneously in a responsive, privacy-first PWA grid dashboard with local IndexedDB session saving."
+    />
+    <meta name="robots" content="index, follow" />
+    <link rel="canonical" href="https://stream-view-xi.vercel.app/" />
+
+    <!-- Icons -->
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
+    <link rel="icon" type="image/svg+xml" href="/icons/favicon.svg" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+
+    <!-- iOS / PWA -->
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Stream View" />
-    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-    <title>Stream View</title>
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Stream View" />
+    <meta property="og:title" content="Stream View — Multi-Stream YouTube Video Grid Dashboard" />
+    <meta
+      property="og:description"
+      content="Watch and monitor up to 12 YouTube videos and livestreams simultaneously in a responsive, local-first PWA grid workspace."
+    />
+    <meta property="og:url" content="https://stream-view-xi.vercel.app/" />
+    <meta property="og:image" content="https://stream-view-xi.vercel.app/icons/icon-512x512.png" />
+
+    <!-- Twitter Card -->
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="Stream View — Multi-Stream YouTube Video Grid Dashboard" />
+    <meta
+      name="twitter:description"
+      content="Watch and monitor up to 12 YouTube videos and livestreams in one responsive PWA workspace."
+    />
+    <meta name="twitter:image" content="https://stream-view-xi.vercel.app/icons/icon-512x512.png" />
+
+    <!-- Structured Data -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "Stream View",
+        "applicationCategory": "MultimediaApplication",
+        "operatingSystem": "Web, Windows, macOS, Linux, iOS, Android",
+        "description": "Local-first Progressive Web App for watching and monitoring up to 12 YouTube videos and livestreams simultaneously in a dynamic grid.",
+        "url": "https://stream-view-xi.vercel.app/",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        }
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>

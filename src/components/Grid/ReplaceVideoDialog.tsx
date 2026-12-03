@@ -1,5 +1,6 @@
-import React, { useId, useState } from 'react';
-import { extractVideoId, generateId } from '../../utils/youtube';
+import React, { useId, useRef, useState } from 'react';
+import { generateId, parseLine } from '../../utils/youtube';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
 import type { VideoEntry } from '../../types';
 
 interface ReplaceVideoDialogProps {
@@ -14,23 +15,31 @@ export function ReplaceVideoDialog({
   onCancel,
 }: ReplaceVideoDialogProps) {
   const inputId = useId();
+  const dialogRef = useRef<HTMLDivElement>(null);
   const [value, setValue] = useState('');
   const [error, setError] = useState<string | null>(null);
+
+  useFocusTrap(dialogRef, onCancel);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = value.trim();
-    if (!trimmed) { setError('Please enter a YouTube URL.'); return; }
+    if (!trimmed) {
+      setError('Please enter a YouTube URL or 11-character video ID.');
+      return;
+    }
 
-    const videoId = extractVideoId(trimmed) ?? (trimmed.match(/^[\w-]{11}$/) ? trimmed : null);
-    if (!videoId) {
-      setError('Could not extract a valid YouTube video ID. Check the URL format.');
+    const parsed = parseLine(trimmed);
+    if (!parsed.videoId) {
+      setError(
+        parsed.reason ?? 'Could not extract a valid YouTube video ID. Check the URL format.'
+      );
       return;
     }
 
     const entry: VideoEntry = {
       id: generateId(),
-      videoId,
+      videoId: parsed.videoId,
       url: trimmed,
       title: null,
       addedAt: Date.now(),
@@ -50,12 +59,15 @@ export function ReplaceVideoDialog({
         onClick={onCancel}
         aria-hidden="true"
       />
-      <div className="relative bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl p-6 w-full max-w-sm animate-slide-up">
+      <div
+        ref={dialogRef}
+        className="relative bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl p-6 w-full max-w-sm animate-slide-up"
+      >
         <h2 id="replace-dialog-title" className="text-base font-semibold text-white mb-1">
           Replace video
         </h2>
-        <p className="text-xs text-slate-500 mb-4">
-          Current: <span className="font-mono text-slate-400">{currentVideoId}</span>
+        <p className="text-xs text-slate-400 mb-4">
+          Current: <span className="font-mono text-slate-300">{currentVideoId}</span>
         </p>
 
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -65,16 +77,20 @@ export function ReplaceVideoDialog({
             </label>
             <input
               id={inputId}
-              type="url"
+              type="text"
               value={value}
-              onChange={(e) => { setValue(e.target.value); setError(null); }}
+              onChange={(e) => {
+                setValue(e.target.value);
+                setError(null);
+              }}
               placeholder="https://www.youtube.com/watch?v=..."
               autoFocus
-              onKeyDown={(e) => { if (e.key === 'Escape') onCancel(); }}
-              className="w-full bg-slate-800 border border-slate-600 rounded-xl px-3 py-2.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand transition-colors"
+              className="w-full bg-slate-800 border border-slate-600 rounded-xl px-3 py-2.5 text-sm text-white placeholder:text-slate-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand transition-colors"
             />
             {error && (
-              <p role="alert" className="text-xs text-red-400 mt-1.5">{error}</p>
+              <p role="alert" className="text-xs text-red-400 mt-1.5">
+                {error}
+              </p>
             )}
           </div>
           <div className="flex gap-2">

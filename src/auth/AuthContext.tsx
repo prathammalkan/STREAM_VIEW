@@ -1,10 +1,4 @@
-import React, {
-  createContext,
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-} from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import type { accounts as GISAccounts } from 'google-one-tap';
 import type { AuthUser } from '../types';
 import {
@@ -13,6 +7,7 @@ import {
   loadPersistedAuthUser,
   clearPersistedAuthUser,
 } from './googleAuth';
+import { AuthContext, type AuthContextValue } from './authContextInstance';
 
 // Allow window.google to be typed without relying on UMD globals.
 declare global {
@@ -20,30 +15,6 @@ declare global {
     google?: { accounts: GISAccounts };
   }
 }
-
-// ─── Context Shape ─────────────────────────────────────────────────────────
-
-export interface AuthContextValue {
-  user: AuthUser | null;
-  isLoading: boolean;
-  /**
-   * Accepts a raw Google ID token (JWT string) from a GIS credential response,
-   * decodes it, persists the user, and updates React state.
-   * Returns true on success, false if the credential is invalid/expired.
-   */
-  signIn: (credential: string) => boolean;
-  /**
-   * Accepts a pre-decoded AuthUser object (e.g. from session restore).
-   * Persists and sets state directly without decoding a JWT.
-   */
-  setUser: (user: AuthUser) => void;
-  signOut: () => void;
-  error: string | null;
-}
-
-export const AuthContext = createContext<AuthContextValue | null>(null);
-
-// ─── Provider ──────────────────────────────────────────────────────────────
 
 interface AuthProviderProps {
   children: React.ReactNode;
@@ -64,8 +35,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
   }, []);
 
   /**
-   * Decodes a Google ID token (JWT) returned by the GIS credential callback.
-   * This is the primary sign-in path used by GoogleSignInButton.
+   * Decodes and validates a Google ID token (JWT) returned by the GIS callback.
    *
    * Security note: jwt-decode performs client-side decoding only — it does NOT
    * verify the JWT signature. This is acceptable for this frontend-only PWA
@@ -84,13 +54,6 @@ export function AuthProvider({ children }: AuthProviderProps) {
     return true;
   }, []);
 
-  /** Receives a complete, pre-decoded AuthUser (used by GoogleSignInButton directly). */
-  const setUser = useCallback((u: AuthUser) => {
-    setUserState(u);
-    persistAuthUser(u);
-    setError(null);
-  }, []);
-
   const signOut = useCallback(() => {
     setUserState(null);
     clearPersistedAuthUser();
@@ -107,8 +70,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
   }, []);
 
   const value = useMemo<AuthContextValue>(
-    () => ({ user, isLoading, signIn, setUser, signOut, error }),
-    [user, isLoading, signIn, setUser, signOut, error]
+    () => ({ user, isLoading, signIn, signOut, error }),
+    [user, isLoading, signIn, signOut, error]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

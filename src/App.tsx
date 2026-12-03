@@ -1,7 +1,5 @@
 import React from 'react';
 import { AuthProvider } from './auth/AuthContext';
-import { ProtectedRoute } from './auth/ProtectedRoute';
-import { LoginScreen } from './components/Auth/LoginScreen';
 import { Header } from './components/Header';
 import { Dashboard } from './components/Dashboard';
 import { VideoGrid } from './components/Grid/VideoGrid';
@@ -9,16 +7,21 @@ import { GlobalControls } from './components/Grid/GlobalControls';
 import { ToastContainer } from './components/ToastContainer';
 import { useAppStore } from './store/useAppStore';
 
-// ─── Inner App (requires auth context) ────────────────────────────────────
-
 function AppShell() {
   const view = useAppStore((s) => s.view);
 
   return (
     <div className="flex flex-col min-h-dvh">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:px-4 focus:py-2 focus:rounded-lg focus:bg-brand focus:text-white focus:text-sm focus:font-medium"
+      >
+        Skip to main content
+      </a>
+
       <Header />
 
-      <main className="flex-1">
+      <main id="main-content" className="flex-1">
         {view === 'dashboard' ? (
           <Dashboard />
         ) : (
@@ -34,14 +37,10 @@ function AppShell() {
   );
 }
 
-// ─── Root App ──────────────────────────────────────────────────────────────
-
 export default function App() {
   return (
     <AuthProvider>
-      <ProtectedRoute fallback={<LoginScreen />}>
-        <AppShell />
-      </ProtectedRoute>
+      <AppShell />
     </AuthProvider>
   );
 }

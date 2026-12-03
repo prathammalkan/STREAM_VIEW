@@ -1,4 +1,4 @@
-import React, { useCallback, useId, useState } from 'react';
+import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useAppStore } from '../../store/useAppStore';
 import { useYouTubePlayer } from '../../hooks/useYouTubePlayer';
 import { PlayerControls } from './PlayerControls';
@@ -16,6 +16,8 @@ export function VideoTile({ entry }: VideoTileProps) {
   const playerContainerId = `yt-player-${containerId}`;
 
   const [showReplace, setShowReplace] = useState(false);
+  const [hasPlayedOnce, setHasPlayedOnce] = useState(false);
+  const manualPauseRef = useRef(false);
 
   const {
     playerState,
@@ -42,6 +44,28 @@ export function VideoTile({ entry }: VideoTileProps) {
   const retryCount = playerState?.retryCount ?? 0;
   const isMuted = playerState?.muted ?? true;
 
+  // Listen for global Start All / Stop All so manualPauseRef stays accurate
+  useEffect(() => {
+    const handleStartAll = () => {
+      manualPauseRef.current = false;
+    };
+    const handleStopAll = () => {
+      manualPauseRef.current = true;
+    };
+    window.addEventListener('sv:player:start-all', handleStartAll);
+    window.addEventListener('sv:player:stop-all', handleStopAll);
+    return () => {
+      window.removeEventListener('sv:player:start-all', handleStartAll);
+      window.removeEventListener('sv:player:stop-all', handleStopAll);
+    };
+  }, []);
+
+  // Reset playback-tracking when videoId changes
+  useEffect(() => {
+    setHasPlayedOnce(false);
+    manualPauseRef.current = false;
+  }, [entry.videoId]);
+
   const handleReady = useCallback(() => {
     setPlayerStatus(entry.id, 'playing');
   }, [entry.id, setPlayerStatus]);
@@ -62,6 +86,10 @@ export function VideoTile({ entry }: VideoTileProps) {
   const handleStateChange = useCallback(
     (state: number) => {
       // YT.PlayerState values: -1 unstarted, 0 ended, 1 playing, 2 paused, 3 buffering, 5 cued
+      if (state === 1) {
+        setHasPlayedOnce(true);
+        manualPauseRef.current = false;
+      }
       const stateMap: Record<number, typeof status> = {
         [-1]: 'idle',
         [0]: 'ended',
@@ -106,6 +134,26 @@ export function VideoTile({ entry }: VideoTileProps) {
     onMaxRetriesReached: handleMaxRetries,
   });
 
+  const handlePlay = useCallback(() => {
+    manualPauseRef.current = false;
+    player.play();
+  }, [player]);
+
+  const handlePause = useCallback(() => {
+    manualPauseRef.current = true;
+    player.pause();
+  }, [player]);
+
+  const handleReload = useCallback(() => {
+    setHasPlayedOnce(false);
+    manualPauseRef.current = false;
+    const store = useAppStore.getState();
+    store.resetRetry(entry.id);
+    store.setPlayerError(entry.id, null);
+    store.setPlayerStatus(entry.id, 'loading');
+    player.reload();
+  }, [entry.id, player]);
+
   const handleMute = useCallback(() => {
     player.mute();
     useAppStore.getState().setPlayerState(entry.id, { muted: true });
@@ -123,6 +171,12 @@ export function VideoTile({ entry }: VideoTileProps) {
     },
     [entry.id, replaceVideo]
   );
+
+  const showAutoplayNotice =
+    status === 'paused' &&
+    retryCount === 0 &&
+    !hasPlayedOnce &&
+    !manualPauseRef.current;
 
   return (
     <article
@@ -158,20 +212,16 @@ export function VideoTile({ entry }: VideoTileProps) {
             <ErrorState
               error={error}
               retryCount={retryCount}
-              onRetry={() => {
-                useAppStore.getState().setPlayerError(entry.id, null);
-                useAppStore.getState().setPlayerStatus(entry.id, 'loading');
-                player.reload();
-              }}
+              onRetry={handleReload}
               onReplace={() => setShowReplace(true)}
             />
           </div>
         )}
 
-        {/* Autoplay blocked notice */}
-        {status === 'paused' && retryCount === 0 && (
+        {/* Autoplay blocked notice (never shown on manual pause / Stop All) */}
+        {showAutoplayNotice && (
           <div className="absolute bottom-2 left-2 right-2 pointer-events-none">
-            <div className="bg-slate-800/90 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-slate-300 text-center">
+            <div className="bg-slate-800/90 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-slate-200 text-center">
               Click Play — browser requires user interaction before autoplay.
             </div>
           </div>
@@ -183,15 +233,11 @@ export function VideoTile({ entry }: VideoTileProps) {
         status={status}
         isMuted={isMuted}
         videoTitle={entry.title}
-        onPlay={player.play}
-        onPause={player.pause}
+        onPlay={handlePlay}
+        onPause={handlePause}
         onMute={handleMute}
         onUnmute={handleUnmute}
-        onReload={() => {
-          useAppStore.getState().setPlayerError(entry.id, null);
-          useAppStore.getState().setPlayerStatus(entry.id, 'loading');
-          player.reload();
-        }}
+        onReload={handleReload}
         onFullscreen={player.requestFullscreen}
         onOpenYouTube={() => window.open(getWatchUrl(entry.videoId), '_blank', 'noopener,noreferrer')}
         onRemove={() => removeVideo(entry.id)}

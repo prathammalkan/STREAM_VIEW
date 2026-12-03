@@ -39,12 +39,12 @@ export function ErrorState({ error, retryCount, onRetry, onReplace }: ErrorState
   return (
     <div
       role="alert"
-      className="flex flex-col items-center justify-center h-full w-full gap-4 p-4 text-center"
+      className="flex flex-col items-center justify-center h-full w-full gap-3 p-4 text-center"
     >
       {/* Icon */}
-      <div className="w-12 h-12 rounded-full bg-red-950/50 border border-red-800/50 flex items-center justify-center">
+      <div className="w-11 h-11 rounded-full bg-red-950/50 border border-red-800/50 flex items-center justify-center">
         <svg
-          className="w-6 h-6 text-red-400"
+          className="w-5 h-5 text-red-400"
           fill="none"
           stroke="currentColor"
           viewBox="0 0 24 24"
@@ -61,16 +61,16 @@ export function ErrorState({ error, retryCount, onRetry, onReplace }: ErrorState
 
       <div>
         <p className="text-sm font-semibold text-red-300">{info.title}</p>
-        <p className="text-xs text-slate-500 mt-1 max-w-[200px] mx-auto">
-          {info.description}
+        <p className="text-xs text-slate-300 mt-1 max-w-[220px] mx-auto">
+          {error.message || info.description}
         </p>
         {error.ytErrorCode && (
-          <p className="text-xs text-slate-600 mt-1">Code: {error.ytErrorCode}</p>
+          <p className="text-xs text-slate-400 mt-1">Code: {error.ytErrorCode}</p>
         )}
       </div>
 
       {retryCount >= MAX_RETRY_COUNT && (
-        <p className="text-xs text-slate-600">
+        <p className="text-xs text-slate-400">
           Maximum retries reached ({MAX_RETRY_COUNT}).
         </p>
       )}
@@ -80,7 +80,7 @@ export function ErrorState({ error, retryCount, onRetry, onReplace }: ErrorState
           <button
             type="button"
             onClick={onRetry}
-            className="px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 text-xs font-medium transition-colors min-h-[36px] focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-500"
+            className="px-3.5 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-100 text-xs font-medium transition-colors min-h-[44px] focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-500"
           >
             Retry {retryCount > 0 ? `(${retryCount}/${MAX_RETRY_COUNT})` : ''}
           </button>
@@ -88,7 +88,7 @@ export function ErrorState({ error, retryCount, onRetry, onReplace }: ErrorState
         <button
           type="button"
           onClick={onReplace}
-          className="px-3 py-1.5 rounded-lg bg-brand/20 hover:bg-brand/30 text-brand-light text-xs font-medium transition-colors min-h-[36px] focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+          className="px-3.5 py-2 rounded-lg bg-brand/20 hover:bg-brand/30 text-brand-light text-xs font-medium transition-colors min-h-[44px] focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
         >
           Replace URL
         </button>

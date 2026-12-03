@@ -3,47 +3,49 @@ import { useAppStore } from '../../store/useAppStore';
 import { useAuth } from '../../hooks/useAuth';
 import { useSessions } from '../../hooks/useSessions';
 import { SaveSessionDialog } from '../Dashboard/SaveSessionDialog';
-import { MAX_TILES } from '../../constants';
+import { ConfirmDialog } from '../ConfirmDialog';
+import { LOCAL_GUEST_USER_ID, MAX_TILES } from '../../constants';
 
 /**
  * Global controls bar shown above the video grid.
  *
  * Start All: requests muted playback on all tiles.
  * Stop All: pauses all tiles.
- * Save Session: opens the save dialog.
- * Add Videos: returns to dashboard (preserving the grid).
- * Clear Grid: removes all tiles.
- *
- * Note on autoplay: browsers restrict autoplay of unmuted media.
- * Start All requests muted playback and informs the user if blocked.
+ * Add Videos / Back to Dashboard: returns to dashboard (preserving the grid).
+ * Save Session: creates or updates the current session in IndexedDB.
+ * Clear Grid: removes all tiles after confirmation.
  */
 export function GlobalControls() {
   const { user } = useAuth();
-  const { createSession, fetchSessions } = useSessions();
+  const { createSession, updateSessionVideos, renameSession } = useSessions();
 
   const {
     videos,
     playerStates,
+    currentSessionId,
     currentSessionName,
     setView,
     clearVideos,
     setCurrentSession,
+    clearCurrentSession,
     addToast,
   } = useAppStore((s) => ({
     videos: s.videos,
     playerStates: s.playerStates,
+    currentSessionId: s.currentSessionId,
     currentSessionName: s.currentSessionName,
     setView: s.setView,
     clearVideos: s.clearVideos,
     setCurrentSession: s.setCurrentSession,
+    clearCurrentSession: s.clearCurrentSession,
     addToast: s.addToast,
   }));
 
   const [showSaveDialog, setShowSaveDialog] = useState(false);
+  const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
   const handleStartAll = () => {
-    // Dispatch a custom event that each VideoTile listens to via useYouTubePlayer
     window.dispatchEvent(new CustomEvent('sv:player:start-all'));
     addToast(
       'info',
@@ -56,26 +58,34 @@ export function GlobalControls() {
     addToast('info', 'Paused all players.');
   };
 
-  const handleClearGrid = () => {
-    if (!window.confirm('Clear the grid? All tiles will be removed.')) return;
+  const handleConfirmClear = () => {
     clearVideos();
+    clearCurrentSession();
+    setShowClearConfirm(false);
     setView('dashboard');
   };
 
   const handleSaveSession = async (name: string) => {
-    if (!user) { addToast('error', 'You must be signed in to save sessions.'); return; }
+    const ownerId = user?.sub ?? LOCAL_GUEST_USER_ID;
+    const videoIds = videos.map((v) => v.videoId);
+    const urls = videos.map((v) => v.url);
+
     setIsSaving(true);
     try {
-      const session = await createSession(
-        user.sub,
-        name,
-        videos.map((v) => v.videoId),
-        videos.map((v) => v.url)
-      );
-      setCurrentSession(session.id, session.name);
-      await fetchSessions(user.sub);
-      setShowSaveDialog(false);
-      addToast('success', `Session "${name}" saved.`);
+      if (currentSessionId) {
+        const updated = await updateSessionVideos(currentSessionId, videoIds, urls);
+        if (name !== currentSessionName) {
+          await renameSession(currentSessionId, name);
+        }
+        setCurrentSession(updated.id, name);
+        setShowSaveDialog(false);
+        addToast('success', `Session "${name}" updated.`);
+      } else {
+        const session = await createSession(ownerId, name, videoIds, urls);
+        setCurrentSession(session.id, session.name);
+        setShowSaveDialog(false);
+        addToast('success', `Session "${name}" saved.`);
+      }
     } catch {
       addToast('error', 'Failed to save session.');
     } finally {
@@ -95,7 +105,7 @@ export function GlobalControls() {
       role="toolbar"
       aria-label="Grid controls"
     >
-      <div className="max-w-screen-2xl mx-auto px-4 sm:px-6 h-12 flex items-center gap-2 overflow-x-auto">
+      <div className="max-w-screen-2xl mx-auto px-4 sm:px-6 min-h-[52px] py-1 flex items-center gap-2 overflow-x-auto">
         {/* Start All */}
         <ControlButton
           onClick={handleStartAll}
@@ -117,29 +127,35 @@ export function GlobalControls() {
 
         <div className="w-px h-5 bg-slate-700 flex-shrink-0 mx-1" aria-hidden="true" />
 
-        {/* Add Videos */}
-        {canAddMore && (
-          <ControlButton
-            onClick={() => setView('dashboard')}
-            label="Go back to dashboard to add more videos"
-            icon={<AddIcon />}
-          >
-            Add Videos
-          </ControlButton>
-        )}
+        {/* Back to Dashboard / Add Videos — always visible even at 12 tiles */}
+        <ControlButton
+          onClick={() => setView('dashboard')}
+          label={
+            canAddMore
+              ? 'Back to dashboard to add more videos'
+              : `Back to dashboard (maximum ${MAX_TILES} tiles reached)`
+          }
+          icon={canAddMore ? <AddIcon /> : <BackIcon />}
+        >
+          {canAddMore ? 'Add Videos' : 'Back to Dashboard'}
+        </ControlButton>
 
-        {/* Save Session */}
+        {/* Save / Update Session */}
         <ControlButton
           onClick={() => setShowSaveDialog(true)}
-          label="Save current video set as a session"
+          label={
+            currentSessionName
+              ? `Update saved session "${currentSessionName}"`
+              : 'Save current video set as a session'
+          }
           icon={<SaveIcon />}
         >
-          {currentSessionName ? `Save "${currentSessionName}"` : 'Save Session'}
+          {currentSessionName ? `Update "${currentSessionName}"` : 'Save Session'}
         </ControlButton>
 
         {/* Clear Grid */}
         <ControlButton
-          onClick={handleClearGrid}
+          onClick={() => setShowClearConfirm(true)}
           label="Clear all tiles from the grid"
           icon={<ClearIcon />}
           danger
@@ -148,11 +164,11 @@ export function GlobalControls() {
         </ControlButton>
 
         {/* Right side: stats */}
-        <div className="ml-auto flex-shrink-0 text-xs text-slate-500 flex items-center gap-1.5">
-          <span className="text-slate-300 font-medium">{playingCount}</span>
+        <div className="ml-auto flex-shrink-0 text-xs text-slate-400 flex items-center gap-1.5 pl-2">
+          <span className="text-slate-200 font-medium">{playingCount}</span>
           <span>playing</span>
-          <span className="text-slate-700">·</span>
-          <span className="text-slate-300 font-medium">{videos.length}</span>
+          <span className="text-slate-600">·</span>
+          <span className="text-slate-200 font-medium">{videos.length}</span>
           <span>total</span>
         </div>
       </div>
@@ -163,6 +179,18 @@ export function GlobalControls() {
           onCancel={() => setShowSaveDialog(false)}
           defaultName={currentSessionName ?? ''}
           isSaving={isSaving}
+          isUpdate={Boolean(currentSessionId)}
+        />
+      )}
+
+      {showClearConfirm && (
+        <ConfirmDialog
+          title="Clear the video grid?"
+          description="All active video tiles will be removed and you will return to the dashboard."
+          confirmLabel="Clear Grid"
+          danger
+          onConfirm={handleConfirmClear}
+          onCancel={() => setShowClearConfirm(false)}
         />
       )}
     </div>
@@ -189,12 +217,12 @@ function ControlButton({
   danger,
 }: ControlButtonProps) {
   const base =
-    'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors min-h-[36px] flex-shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950 select-none';
+    'inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium transition-colors min-h-[44px] min-w-[44px] justify-center flex-shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950 select-none';
   const styles = danger
     ? 'text-red-400 hover:bg-red-950/40 hover:text-red-300 focus-visible:ring-red-500'
     : variant === 'primary'
     ? 'bg-brand hover:bg-brand-dark text-white focus-visible:ring-brand'
-    : 'text-slate-300 hover:bg-slate-800 hover:text-white focus-visible:ring-slate-500';
+    : 'text-slate-200 hover:bg-slate-800 hover:text-white focus-visible:ring-slate-500';
 
   return (
     <button
@@ -232,6 +260,14 @@ function AddIcon() {
   return (
     <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+    </svg>
+  );
+}
+
+function BackIcon() {
+  return (
+    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
     </svg>
   );
 }

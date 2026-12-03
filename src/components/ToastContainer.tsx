@@ -66,7 +66,7 @@ function ToastItem({ toast }: ToastProps) {
         type="button"
         onClick={() => removeToast(toast.id)}
         aria-label="Dismiss notification"
-        className="flex-shrink-0 opacity-60 hover:opacity-100 transition-opacity min-w-[20px] min-h-[20px] flex items-center justify-center"
+        className="flex-shrink-0 opacity-75 hover:opacity-100 transition-opacity min-w-[44px] min-h-[44px] -my-2 -mr-2 flex items-center justify-center rounded-lg"
       >
         <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />

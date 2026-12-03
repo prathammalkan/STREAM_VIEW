@@ -5,6 +5,7 @@ import { useAppStore } from '../../store/useAppStore';
 import { SessionCard } from './SessionCard';
 import type { SavedSession } from '../../types';
 import { parseAndValidateUrls } from '../../utils/youtube';
+import { LOCAL_GUEST_USER_ID } from '../../constants';
 
 export function SessionList() {
   const { user } = useAuth();
@@ -16,18 +17,20 @@ export function SessionList() {
     renameSession,
     deleteSession,
   } = useSessions();
-  const { setVideos, setView, setCurrentSession, addToast } = useAppStore((s) => ({
-    setVideos: s.setVideos,
-    setView: s.setView,
-    setCurrentSession: s.setCurrentSession,
-    addToast: s.addToast,
-  }));
+  const { setVideos, setView, setCurrentSession, clearCurrentSession, addToast } =
+    useAppStore((s) => ({
+      setVideos: s.setVideos,
+      setView: s.setView,
+      setCurrentSession: s.setCurrentSession,
+      clearCurrentSession: s.clearCurrentSession,
+      addToast: s.addToast,
+    }));
+
+  const ownerId = user?.sub ?? LOCAL_GUEST_USER_ID;
 
   useEffect(() => {
-    if (user) {
-      void fetchSessions(user.sub);
-    }
-  }, [user, fetchSessions]);
+    void fetchSessions(ownerId);
+  }, [ownerId, fetchSessions]);
 
   const handleLoad = (session: SavedSession) => {
     if (session.urls.length === 0) {
@@ -50,6 +53,9 @@ export function SessionList() {
   const handleRename = async (sessionId: string, newName: string) => {
     try {
       await renameSession(sessionId, newName);
+      if (useAppStore.getState().currentSessionId === sessionId) {
+        setCurrentSession(sessionId, newName);
+      }
       addToast('success', 'Session renamed.');
     } catch {
       addToast('error', 'Failed to rename session.');
@@ -59,6 +65,9 @@ export function SessionList() {
   const handleDelete = async (sessionId: string) => {
     try {
       await deleteSession(sessionId);
+      if (useAppStore.getState().currentSessionId === sessionId) {
+        clearCurrentSession();
+      }
       addToast('success', 'Session deleted.');
     } catch {
       addToast('error', 'Failed to delete session.');
@@ -67,25 +76,23 @@ export function SessionList() {
 
   if (isLoading) {
     return (
-      <div className="flex items-center gap-2 text-slate-500 text-sm py-4">
-        <div className="w-4 h-4 border-2 border-slate-600 border-t-transparent rounded-full animate-spin" />
+      <div className="flex items-center gap-2 text-slate-400 text-sm py-4">
+        <div className="w-4 h-4 border-2 border-slate-500 border-t-transparent rounded-full animate-spin" />
         Loading sessions…
       </div>
     );
   }
 
   if (error) {
-    return (
-      <p className="text-sm text-red-400 py-2">{error}</p>
-    );
+    return <p className="text-sm text-red-400 py-2">{error}</p>;
   }
 
   if (sessions.length === 0) {
     return (
       <div className="py-6 text-center">
-        <p className="text-slate-500 text-sm">No saved sessions yet.</p>
-        <p className="text-slate-600 text-xs mt-1">
-          Create a grid and save it to see it here.
+        <p className="text-slate-300 text-sm">No saved sessions yet.</p>
+        <p className="text-slate-400 text-xs mt-1">
+          Create a grid and save it locally in IndexedDB to see it here.
         </p>
       </div>
     );

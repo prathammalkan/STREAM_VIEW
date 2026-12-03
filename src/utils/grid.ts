@@ -6,11 +6,6 @@
  * Uses auto-fill with minmax — no hard-coded column counts.
  */
 
-export interface GridConfig {
-  templateColumns: string;
-  minTileWidth: number;
-}
-
 /**
  * Returns the preferred minimum tile width (px) for a given tile count.
  * Fewer tiles → wider minimum → larger tiles.

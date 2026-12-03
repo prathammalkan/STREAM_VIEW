@@ -1,42 +1,65 @@
-import { YOUTUBE_URL_PATTERNS, YOUTUBE_VIDEO_ID_REGEX, MAX_TILES } from '../constants';
+import {
+  ALLOWED_YOUTUBE_HOSTS,
+  MAX_TILES,
+  YOUTUBE_VIDEO_ID_REGEX,
+} from '../constants';
 import type { VideoEntry, ValidationResult, InvalidEntry, DuplicateGroup } from '../types';
 
-// ─── Nano-id polyfill (no external dep needed for simple IDs) ──────────────
+// ─── Unique ID Generation ──────────────────────────────────────────────────
+
 let _idCounter = 0;
+
 export function generateId(): string {
-  return `${Date.now().toString(36)}-${(++_idCounter).toString(36)}`;
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}-${(++_idCounter).toString(36)}`;
 }
 
 // ─── Video ID Extraction ───────────────────────────────────────────────────
 
+const YOUTU_BE_PATH_REGEX = /^\/([\w-]{11})\/?$/;
+const YOUTUBE_SUBPATH_REGEX = /^\/(?:embed|shorts|live)\/([\w-]{11})\/?$/;
+
 /**
- * Extracts an 11-character YouTube video ID from a URL string.
- * Returns null if no valid ID can be found.
- *
- * Supported formats:
- *   https://www.youtube.com/watch?v=VIDEO_ID         (standard watch)
- *   https://youtube.com/watch?v=VIDEO_ID             (no www)
- *   https://youtu.be/VIDEO_ID                        (short link)
- *   https://www.youtube.com/embed/VIDEO_ID           (embed)
- *   https://www.youtube.com/shorts/VIDEO_ID          (Shorts)
- *   https://www.youtube.com/live/VIDEO_ID            (livestream)
- *   https://youtube.com/live/VIDEO_ID                (no www)
- *
- * Query parameters (?si=, ?feature=share, ?t=, &list= etc.) are ignored —
- * the video ID is always extracted from the appropriate URL component only.
+ * Strictly extracts an 11-character YouTube video ID from an HTTPS URL string.
+ * Rejects non-YouTube hosts, HTTP/non-HTTPS protocols, >11-char IDs, and
+ * embedded URLs inside unrelated query parameters.
  */
 export function extractVideoId(url: string): string | null {
   const trimmed = url.trim();
   if (!trimmed) return null;
 
-  for (const pattern of YOUTUBE_URL_PATTERNS) {
-    const match = trimmed.match(pattern);
-    if (match?.[1] && YOUTUBE_VIDEO_ID_REGEX.test(match[1])) {
-      return match[1];
-    }
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return null;
   }
 
-  return null;
+  if (parsed.protocol !== 'https:') {
+    return null;
+  }
+
+  const host = parsed.hostname.toLowerCase();
+  if (!ALLOWED_YOUTUBE_HOSTS.has(host)) {
+    return null;
+  }
+
+  if (host === 'youtu.be') {
+    const match = parsed.pathname.match(YOUTU_BE_PATH_REGEX);
+    return match?.[1] && isValidVideoId(match[1]) ? match[1] : null;
+  }
+
+  if (parsed.pathname === '/watch' || parsed.pathname === '/watch/') {
+    const vValues = parsed.searchParams.getAll('v');
+    if (vValues.length !== 1) return null;
+    const candidate = vValues[0];
+    return isValidVideoId(candidate) ? candidate : null;
+  }
+
+  const pathMatch = parsed.pathname.match(YOUTUBE_SUBPATH_REGEX);
+  return pathMatch?.[1] && isValidVideoId(pathMatch[1]) ? pathMatch[1] : null;
 }
 
 /**
@@ -54,52 +77,50 @@ export interface ParseLineResult {
   reason?: string;
 }
 
-function parseLine(raw: string): ParseLineResult {
+export function parseLine(raw: string): ParseLineResult {
   const trimmed = raw.trim();
 
   if (!trimmed) return { raw, videoId: null }; // blank line — silently skip
 
-  // Must at minimum look like a URL or a plain video ID
-  const looksLikeUrl =
-    trimmed.startsWith('http://') || trimmed.startsWith('https://');
-  const looksLikeId = YOUTUBE_VIDEO_ID_REGEX.test(trimmed);
+  // Allow raw 11-char video ID directly
+  if (isValidVideoId(trimmed)) {
+    return { raw, videoId: trimmed };
+  }
 
-  if (!looksLikeUrl && !looksLikeId) {
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
     return {
       raw,
       videoId: null,
-      reason: `"${trimmed}" does not look like a YouTube URL or video ID.`,
+      reason: `"${trimmed}" does not look like a valid HTTPS YouTube URL or 11-character video ID.`,
     };
   }
 
-  // Reject non-YouTube domains
-  if (looksLikeUrl) {
-    try {
-      const parsed = new URL(trimmed);
-      const host = parsed.hostname.replace(/^www\./, '');
-      if (host !== 'youtube.com' && host !== 'youtu.be') {
-        return {
-          raw,
-          videoId: null,
-          reason: `"${trimmed}" is not a YouTube URL (got host: ${host}).`,
-        };
-      }
-    } catch {
-      return {
-        raw,
-        videoId: null,
-        reason: `"${trimmed}" is not a valid URL.`,
-      };
-    }
+  if (parsed.protocol !== 'https:') {
+    return {
+      raw,
+      videoId: null,
+      reason: `"${trimmed}" must use https://.`,
+    };
   }
 
-  const videoId = looksLikeId ? trimmed : extractVideoId(trimmed);
+  const host = parsed.hostname.toLowerCase();
+  if (!ALLOWED_YOUTUBE_HOSTS.has(host)) {
+    return {
+      raw,
+      videoId: null,
+      reason: `"${trimmed}" is not a YouTube URL (got host: ${host}).`,
+    };
+  }
 
+  const videoId = extractVideoId(trimmed);
   if (!videoId) {
     return {
       raw,
       videoId: null,
-      reason: `Could not extract a video ID from "${trimmed}". Check the URL format.`,
+      reason: `Could not extract a valid 11-character video ID from "${trimmed}". Check the URL format.`,
     };
   }
 
@@ -175,23 +196,6 @@ export function enforceMaxTiles(
 ): { entries: VideoEntry[]; trimmed: number } {
   if (entries.length <= max) return { entries, trimmed: 0 };
   return { entries: entries.slice(0, max), trimmed: entries.length - max };
-}
-
-/**
- * Returns the YouTube embed URL for a given video ID.
- */
-export function getEmbedUrl(videoId: string): string {
-  const params = new URLSearchParams({
-    enablejsapi: '1',
-    mute: '1',
-    loop: '1',
-    playlist: videoId,
-    playsinline: '1',
-    rel: '0',
-    modestbranding: '1',
-    vq: 'tiny',
-  });
-  return `https://www.youtube.com/embed/${videoId}?${params.toString()}`;
 }
 
 /**

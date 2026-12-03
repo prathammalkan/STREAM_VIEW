@@ -63,11 +63,11 @@ export function ValidationSummary({ result }: ValidationSummaryProps) {
             <ErrorIcon />
             {invalid.length} invalid URL{invalid.length !== 1 ? 's' : ''} rejected
           </div>
-          <ul className="ml-6 space-y-1 text-slate-400">
+          <ul className="ml-6 space-y-1 text-slate-300">
             {invalid.map((entry, i) => (
               <li key={i} className="text-xs">
-                <span className="font-mono text-red-400/80 break-all">{entry.raw}</span>
-                <span className="ml-1 text-slate-500">— {entry.reason}</span>
+                <span className="font-mono text-red-300 break-all">{entry.raw}</span>
+                <span className="ml-1 text-slate-400">— {entry.reason}</span>
               </li>
             ))}
           </ul>

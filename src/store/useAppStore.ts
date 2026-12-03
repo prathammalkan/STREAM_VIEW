@@ -6,6 +6,7 @@ import type {
   AppView,
   Toast,
   ToastType,
+  SavedSession,
 } from '../types';
 import { generateId } from '../utils/youtube';
 import { MAX_TILES } from '../constants';
@@ -24,6 +25,11 @@ interface AppState {
 
   // Per-tile player state (keyed by VideoEntry.id)
   playerStates: Record<string, PlayerState>;
+
+  // Saved sessions (shared across Dashboard & GlobalControls)
+  sessions: SavedSession[];
+  sessionsLoading: boolean;
+  sessionsError: string | null;
 
   // Current session
   currentSessionId: string | null;
@@ -52,7 +58,10 @@ interface AppState {
   incrementRetry: (id: string) => void;
   resetRetry: (id: string) => void;
 
-  // Session
+  // Sessions
+  setSessions: (sessions: SavedSession[]) => void;
+  setSessionsLoading: (loading: boolean) => void;
+  setSessionsError: (error: string | null) => void;
   setCurrentSession: (id: string | null, name: string | null) => void;
   clearCurrentSession: () => void;
 
@@ -69,7 +78,6 @@ function defaultPlayerState(): PlayerState {
     muted: true,
     error: null,
     retryCount: 0,
-    qualityLabel: null,
   };
 }
 
@@ -80,6 +88,9 @@ export const useAppStore = create<AppState>((set, get) => ({
   rawInput: '',
   videos: [],
   playerStates: {},
+  sessions: [],
+  sessionsLoading: false,
+  sessionsError: null,
   currentSessionId: null,
   currentSessionName: null,
   toasts: [],
@@ -176,6 +187,10 @@ export const useAppStore = create<AppState>((set, get) => ({
         [id]: { ...(prev.playerStates[id] ?? defaultPlayerState()), retryCount: 0 },
       },
     })),
+
+  setSessions: (sessions) => set({ sessions }),
+  setSessionsLoading: (sessionsLoading) => set({ sessionsLoading }),
+  setSessionsError: (sessionsError) => set({ sessionsError }),
 
   setCurrentSession: (id, name) =>
     set({ currentSessionId: id, currentSessionName: name }),

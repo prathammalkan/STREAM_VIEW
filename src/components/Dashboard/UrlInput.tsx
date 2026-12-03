@@ -8,41 +8,19 @@ import type { VideoEntry, ValidationResult } from '../../types';
 
 export function UrlInput() {
   const textareaId = useId();
-  const { rawInput, setRawInput, setVideos, setView, addToast } = useAppStore((s) => ({
-    rawInput: s.rawInput,
-    setRawInput: s.setRawInput,
-    setVideos: s.setVideos,
-    setView: s.setView,
-    addToast: s.addToast,
-  }));
+  const { rawInput, setRawInput, setVideos, setView, clearCurrentSession, addToast } =
+    useAppStore((s) => ({
+      rawInput: s.rawInput,
+      setRawInput: s.setRawInput,
+      setVideos: s.setVideos,
+      setView: s.setView,
+      clearCurrentSession: s.clearCurrentSession,
+      addToast: s.addToast,
+    }));
 
   const [validation, setValidation] = useState<ValidationResult | null>(null);
   const [pendingVideos, setPendingVideos] = useState<VideoEntry[]>([]);
   const [showDuplicateDialog, setShowDuplicateDialog] = useState(false);
-
-  const handleCreate = useCallback(() => {
-    const trimmed = rawInput.trim();
-    if (!trimmed) {
-      addToast('warning', 'Please paste at least one YouTube URL.');
-      return;
-    }
-
-    const result = parseAndValidateUrls(trimmed);
-    setValidation(result);
-
-    if (result.valid.length === 0) {
-      addToast('error', 'No valid YouTube URLs found. Check the input and try again.');
-      return;
-    }
-
-    if (result.duplicates.length > 0) {
-      setPendingVideos(result.valid);
-      setShowDuplicateDialog(true);
-      return;
-    }
-
-    commitVideos(result.valid);
-  }, [rawInput, addToast]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const commitVideos = useCallback(
     (videos: VideoEntry[]) => {
@@ -60,12 +38,52 @@ export function UrlInput() {
         return;
       }
 
+      clearCurrentSession();
       setVideos(entries);
       setView('grid');
       setShowDuplicateDialog(false);
     },
-    [setVideos, setView, addToast]
+    [clearCurrentSession, setVideos, setView, addToast]
   );
+
+  const proceedWithValid = useCallback(
+    (result: ValidationResult) => {
+      if (result.duplicates.length > 0) {
+        setPendingVideos(result.valid);
+        setShowDuplicateDialog(true);
+        return;
+      }
+      commitVideos(result.valid);
+    },
+    [commitVideos]
+  );
+
+  const handleCreate = useCallback(() => {
+    const trimmed = rawInput.trim();
+    if (!trimmed) {
+      addToast('warning', 'Please paste at least one YouTube URL.');
+      return;
+    }
+
+    const result = parseAndValidateUrls(trimmed);
+    setValidation(result);
+
+    if (result.valid.length === 0) {
+      addToast('error', 'No valid YouTube URLs found. Check the input and try again.');
+      return;
+    }
+
+    // Do not silently drop invalid URLs when mixed with valid ones
+    if (result.invalid.length > 0) {
+      addToast(
+        'warning',
+        `${result.invalid.length} invalid URL${result.invalid.length > 1 ? 's' : ''} rejected. Review below or continue with ${result.valid.length} valid video${result.valid.length > 1 ? 's' : ''}.`
+      );
+      return;
+    }
+
+    proceedWithValid(result);
+  }, [rawInput, addToast, proceedWithValid]);
 
   const handleDuplicateKeep = useCallback(() => {
     commitVideos(pendingVideos);
@@ -92,16 +110,20 @@ export function UrlInput() {
 
   const lineCount = rawInput.split('\n').filter((l) => l.trim()).length;
   const isOverLimit = lineCount > MAX_TILES;
+  const hasMixedInvalid =
+    Boolean(validation) &&
+    (validation?.valid.length ?? 0) > 0 &&
+    (validation?.invalid.length ?? 0) > 0;
 
   return (
     <section aria-label="Add YouTube URLs" className="space-y-4">
       <div>
         <label
           htmlFor={textareaId}
-          className="block text-sm font-medium text-slate-300 mb-2"
+          className="block text-sm font-medium text-slate-200 mb-2"
         >
           Paste YouTube URLs
-          <span className="ml-2 text-slate-500 font-normal text-xs">
+          <span className="ml-2 text-slate-400 font-normal text-xs">
             one per line · max {MAX_TILES}
           </span>
         </label>
@@ -114,7 +136,7 @@ export function UrlInput() {
           }}
           onKeyDown={handleKeyDown}
           placeholder={
-            `https://www.youtube.com/watch?v=dQw4w9WgXcQ\nhttps://youtu.be/xvFZjo5PgG0\nhttps://www.youtube.com/watch?v=VIDEO_ID_3\n\nPaste one URL per line. Supports:\n  youtube.com/watch?v=...\n  youtu.be/...\n  youtube.com/shorts/...\n\nPress Ctrl+Enter to create the grid.`
+            `https://www.youtube.com/watch?v=dQw4w9WgXcQ\nhttps://youtu.be/xvFZjo5PgG0\nhttps://www.youtube.com/live/VIDEO_ID_3\n\nPaste one URL per line. Supports:\n  youtube.com/watch?v=...\n  youtu.be/...\n  youtube.com/live/...\n  youtube.com/shorts/...\n\nPress Ctrl+Enter to create the grid.`
           }
           rows={8}
           aria-label="YouTube URLs, one per line"
@@ -124,8 +146,8 @@ export function UrlInput() {
           autoCorrect="off"
           className={`
             w-full rounded-xl border px-4 py-3
-            bg-slate-900 text-slate-100
-            placeholder:text-slate-600 placeholder:text-sm
+            bg-slate-950 text-slate-100
+            placeholder:text-slate-400 placeholder:text-sm
             text-sm font-mono leading-relaxed
             resize-y min-h-[160px]
             focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950
@@ -133,12 +155,12 @@ export function UrlInput() {
             ${isOverLimit ? 'border-amber-600' : 'border-slate-700 hover:border-slate-600'}
           `}
         />
-        <div id="url-input-help" className="mt-1.5 flex items-center justify-between">
-          <p className="text-xs text-slate-500">
-            Supports youtube.com/watch, youtu.be, and youtube.com/shorts URLs
+        <div id="url-input-help" className="mt-1.5 flex items-center justify-between gap-2">
+          <p className="text-xs text-slate-400">
+            Supports youtube.com/watch, youtu.be, youtube.com/live, and youtube.com/shorts HTTPS URLs
           </p>
           <span
-            className={`text-xs font-medium ${isOverLimit ? 'text-amber-400' : 'text-slate-500'}`}
+            className={`text-xs font-medium flex-shrink-0 ${isOverLimit ? 'text-amber-400' : 'text-slate-400'}`}
             aria-live="polite"
           >
             {lineCount}/{MAX_TILES}
@@ -146,33 +168,51 @@ export function UrlInput() {
         </div>
       </div>
 
-      <button
-        type="button"
-        onClick={handleCreate}
-        disabled={!rawInput.trim()}
-        className="
-          w-full sm:w-auto
-          inline-flex items-center justify-center gap-2
-          bg-brand hover:bg-brand-dark active:bg-brand-dark
-          text-white font-semibold
-          px-8 py-3 rounded-xl
-          focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950
-          transition-colors duration-150
-          disabled:opacity-40 disabled:cursor-not-allowed
-          min-h-[48px]
-          select-none
-        "
-        aria-label="Create video grid from pasted URLs"
-      >
-        <GridIcon />
-        Create Grid
-        <span className="hidden sm:inline text-blue-300 text-xs font-normal ml-1">⌃↵</span>
-      </button>
+      <div className="flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          onClick={handleCreate}
+          disabled={!rawInput.trim()}
+          className="
+            w-full sm:w-auto
+            inline-flex items-center justify-center gap-2
+            bg-brand hover:bg-brand-dark active:bg-brand-dark
+            text-white font-semibold
+            px-8 py-3 rounded-xl
+            focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950
+            transition-colors duration-150
+            disabled:opacity-40 disabled:cursor-not-allowed
+            min-h-[48px]
+            select-none
+          "
+          aria-label="Create video grid from pasted URLs"
+        >
+          <GridIcon />
+          Create Grid
+          <span className="hidden sm:inline text-blue-200 text-xs font-normal ml-1">⌃↵</span>
+        </button>
+
+        {hasMixedInvalid && validation && (
+          <button
+            type="button"
+            onClick={() => proceedWithValid(validation)}
+            className="
+              w-full sm:w-auto
+              inline-flex items-center justify-center gap-2
+              bg-slate-800 hover:bg-slate-700 border border-slate-600
+              text-slate-100 font-medium text-sm
+              px-5 py-3 rounded-xl
+              min-h-[48px]
+              transition-colors duration-150
+            "
+          >
+            Continue with {validation.valid.length} valid video{validation.valid.length > 1 ? 's' : ''}
+          </button>
+        )}
+      </div>
 
       {/* Validation summary */}
-      {validation && (
-        <ValidationSummary result={validation} />
-      )}
+      {validation && <ValidationSummary result={validation} />}
 
       {/* Duplicate dialog */}
       {showDuplicateDialog && (

@@ -16,7 +16,7 @@ export function Header() {
         <button
           type="button"
           onClick={() => setView('dashboard')}
-          className="flex items-center gap-2.5 group focus:outline-none focus-visible:ring-2 focus-visible:ring-brand rounded-lg"
+          className="flex items-center gap-2.5 group focus:outline-none focus-visible:ring-2 focus-visible:ring-brand rounded-lg min-h-[44px] px-1"
           aria-label="Stream View — go to dashboard"
         >
           <MonitorIcon />

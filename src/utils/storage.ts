@@ -23,6 +23,12 @@ function getDb(): Promise<IDBPDatabase> {
           store.createIndex('updatedAt', 'updatedAt', { unique: false });
         }
       },
+      terminated() {
+        dbPromise = null;
+      },
+    }).catch((err) => {
+      dbPromise = null;
+      throw err;
     });
   }
   return dbPromise;
@@ -38,6 +44,7 @@ export interface ISessionStorage {
   saveSession(session: Omit<SavedSession, 'id' | 'createdAt' | 'updatedAt'>): Promise<SavedSession>;
   updateSession(sessionId: string, updates: Partial<Pick<SavedSession, 'name' | 'videoIds' | 'urls'>>): Promise<SavedSession>;
   deleteSession(sessionId: string): Promise<void>;
+  clearAllSessions(): Promise<void>;
 }
 
 // ─── IndexedDB Implementation ──────────────────────────────────────────────
@@ -88,5 +95,10 @@ export const sessionStorage: ISessionStorage = {
   async deleteSession(sessionId: string): Promise<void> {
     const db = await getDb();
     await db.delete(IDB_SESSIONS_STORE, sessionId);
+  },
+
+  async clearAllSessions(): Promise<void> {
+    const db = await getDb();
+    await db.clear(IDB_SESSIONS_STORE);
   },
 };

@@ -1,0 +1,14 @@
+# Stream View
+
+> A local-first Progressive Web App (PWA) for watching and monitoring up to 12 YouTube videos and livestreams simultaneously in an auto-fit responsive grid.
+
+## Key Capabilities
+- Paste 1–12 YouTube HTTPS URLs (`youtube.com/watch?v=...`, `youtu.be/...`, `youtube.com/live/...`, `youtube.com/shorts/...`, `youtube.com/embed/...`) or 11-character video IDs.
+- No login required: works immediately offline/anonymously with local IndexedDB session persistence.
+- Optional Google Sign-In via Google Identity Services (`openid profile email`) to scope local browser sessions by account.
+- Uses YouTube's privacy-enhanced `youtube-nocookie.com` IFrame embed host with per-tile Play, Pause, Mute/Unmute, Reload, Fullscreen, Replace URL, and Remove controls, plus global Start All (muted) and Stop All controls.
+- Includes one-click local IndexedDB session deletion ("Delete All Local Sessions").
+
+## URLs
+- App: https://stream-view-xi.vercel.app/
+- Sitemap: https://stream-view-xi.vercel.app/sitemap.xml

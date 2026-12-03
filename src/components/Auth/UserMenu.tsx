@@ -1,16 +1,25 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useAuth } from '../../hooks/useAuth';
 import { useAppStore } from '../../store/useAppStore';
+import { SignInDialog } from './SignInDialog';
+import { PrivacyModal } from '../PrivacyModal';
 
 /**
- * User menu shown in the header when signed in.
- * Displays the user's avatar and name, with a Sign Out action.
+ * Header account & privacy menu.
+ * Shows optional Sign In when browsing locally, or user avatar/menu when signed in.
  */
 export function UserMenu() {
   const { user, signOut } = useAuth();
   const addToast = useAppStore((s) => s.addToast);
   const [isOpen, setIsOpen] = useState(false);
+  const [showSignIn, setShowSignIn] = useState(false);
+  const [showPrivacy, setShowPrivacy] = useState(false);
+  const [imgError, setImgError] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setImgError(false);
+  }, [user?.picture]);
 
   // Close on outside click
   useEffect(() => {
@@ -36,12 +45,34 @@ export function UserMenu() {
     return () => document.removeEventListener('keydown', handler);
   }, [isOpen]);
 
-  if (!user) return null;
+  if (!user) {
+    return (
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setShowPrivacy(true)}
+          aria-label="Privacy, terms, and local data settings"
+          className="px-3 py-2 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition-colors min-h-[44px]"
+        >
+          Privacy
+        </button>
+        <button
+          type="button"
+          onClick={() => setShowSignIn(true)}
+          className="px-3.5 py-2 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 transition-colors min-h-[44px]"
+        >
+          Sign in
+        </button>
+        {showSignIn && <SignInDialog onClose={() => setShowSignIn(false)} />}
+        {showPrivacy && <PrivacyModal onClose={() => setShowPrivacy(false)} />}
+      </div>
+    );
+  }
 
   const handleSignOut = () => {
     signOut();
     setIsOpen(false);
-    addToast('info', 'Signed out successfully.');
+    addToast('info', 'Signed out. Switched back to local mode.');
   };
 
   const initials = user.given_name?.[0] ?? user.name?.[0] ?? '?';
@@ -56,21 +87,19 @@ export function UserMenu() {
         aria-haspopup="menu"
         className="
           flex items-center gap-2
-          rounded-full
+          rounded-full px-1
           focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface
-          transition-opacity hover:opacity-80
+          transition-opacity hover:opacity-85
           min-w-[44px] min-h-[44px] justify-center
         "
       >
-        {user.picture ? (
+        {user.picture && !imgError ? (
           <img
             src={user.picture}
             alt={user.name}
+            referrerPolicy="no-referrer"
             className="w-9 h-9 rounded-full border-2 border-slate-600 object-cover"
-            onError={(e) => {
-              // Fallback to initials if image fails
-              (e.currentTarget as HTMLImageElement).style.display = 'none';
-            }}
+            onError={() => setImgError(true)}
           />
         ) : (
           <AvatarFallback initials={initials} />
@@ -87,7 +116,7 @@ export function UserMenu() {
           aria-label="User menu"
           className="
             absolute right-0 top-full mt-2 z-50
-            w-56 bg-slate-800 border border-slate-700
+            w-60 bg-slate-800 border border-slate-700
             rounded-xl shadow-xl
             py-1
             animate-fade-in
@@ -96,8 +125,30 @@ export function UserMenu() {
           {/* User info (non-interactive) */}
           <div className="px-4 py-3 border-b border-slate-700">
             <p className="text-sm font-semibold text-white truncate">{user.name}</p>
-            <p className="text-xs text-slate-400 truncate">{user.email}</p>
+            <p className="text-xs text-slate-300 truncate">{user.email}</p>
           </div>
+
+          {/* Privacy & Local Data */}
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setIsOpen(false);
+              setShowPrivacy(true);
+            }}
+            className="
+              w-full text-left px-4 py-2.5
+              text-sm text-slate-200
+              hover:bg-slate-700 hover:text-white
+              focus:outline-none focus-visible:bg-slate-700
+              transition-colors duration-100
+              flex items-center gap-2
+              min-h-[44px]
+            "
+          >
+            <ShieldIcon />
+            Privacy &amp; Local Data
+          </button>
 
           {/* Sign Out */}
           <button
@@ -119,6 +170,8 @@ export function UserMenu() {
           </button>
         </div>
       )}
+
+      {showPrivacy && <PrivacyModal onClose={() => setShowPrivacy(false)} />}
     </div>
   );
 }
@@ -143,6 +196,14 @@ function ChevronIcon({ isOpen }: { isOpen: boolean }) {
       aria-hidden="true"
     >
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+    </svg>
+  );
+}
+
+function ShieldIcon() {
+  return (
+    <svg className="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
     </svg>
   );
 }
