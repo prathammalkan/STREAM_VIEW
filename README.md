@@ -11,6 +11,27 @@ A responsive, local-first Progressive Web App (PWA) for watching and monitoring 
 
 ---
 
+## Motive
+
+Switching tabs or running heavy desktop software just to monitor multiple YouTube livestreams, podcasts, or event feeds wastes resources and exposes browsing history to trackers.  
+**Stream View** was built as a zero-login, local-first multi-stream dashboard that works immediately out of the box in IndexedDB while enforcing strict YouTube origin validation and CSP frame isolation.
+
+---
+
+## How It Works — Procedures & Use Cases
+
+### Use Cases
+1. **Multi-Camera Event & Esports Monitoring:** Watch up to 12 concurrent YouTube/Live streams in an adaptive grid from 320px mobile to desktop.
+2. **Account-Optional Session Persistence:** Save, rename, reload, and purge video grids in browser IndexedDB without creating an account — or sign in optionally with Google GIS to scope sessions per profile.
+3. **Resilient Per-Tile Recovery:** Recover from private or embed-blocked streams using validated inline replacement links (`ReplaceVideoDialog`) without reloading other tiles.
+
+### Step-by-Step Workflow & Security Procedure
+1. **URL Sanitization (`youtube.ts`):** Entered URLs/IDs pass strict hostname & 11-character ID validation (rejecting non-YouTube domains containing embedded video IDs).
+2. **Privacy-Enhanced Playback (`useYouTubePlayer.ts`):** Tiles embed `https://www.youtube-nocookie.com` with muted bulk-start triggers (`sv:player:start-all`) obeying browser autoplay policies.
+3. **Optional Auth & Local Persistence (`googleAuth.ts`, `storage.ts`):** When Google GIS is enabled, JWT claims (`exp`, `iss`, `aud`, `sub`, `https:` picture) are checked cleanly and sessions are stored/deleted solely in local IndexedDB.
+
+---
+
 ## Features
 
 - **No-login-first workspace** — launch directly into the dashboard and save grids locally in IndexedDB without signing in
