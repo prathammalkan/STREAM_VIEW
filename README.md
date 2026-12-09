@@ -2,6 +2,8 @@
 
 A responsive, local-first Progressive Web App (PWA) for watching and monitoring multiple YouTube videos and livestreams simultaneously in a dynamic grid dashboard.
 
+**Live Production:** https://stream-view-xi.vercel.app
+
 ---
 
 ## Features
@@ -204,6 +206,7 @@ public/
 
 ---
 
-## License
+## Security & License
 
-MIT
+- Security disclosure guidelines: [SECURITY.md](./SECURITY.md)
+- License: [MIT](./LICENSE)
