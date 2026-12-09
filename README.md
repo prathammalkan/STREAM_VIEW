@@ -1,6 +1,11 @@
 # Stream View
 
-A responsive, local-first Progressive Web App (PWA) for watching and monitoring multiple YouTube videos and livestreams simultaneously in a dynamic grid dashboard.
+[![CI](https://github.com/prathammalkan/STREAM_VIEW/actions/workflows/ci.yml/badge.svg)](https://github.com/prathammalkan/STREAM_VIEW/actions/workflows/ci.yml)
+[![Live Production](https://img.shields.io/badge/Live-Vercel-000000?style=flat-square&logo=vercel)](https://stream-view-xi.vercel.app)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](./LICENSE)
+[![Security Policy](https://img.shields.io/badge/Security-Policy-green.svg?style=flat-square)](./SECURITY.md)
+
+A responsive, local-first Progressive Web App (PWA) for watching and monitoring multiple YouTube videos and livestreams simultaneously in a dynamic grid dashboard (`92` automated Vitest tests across `6` suites).
 
 **Live Production:** https://stream-view-xi.vercel.app
 
@@ -27,7 +32,7 @@ A responsive, local-first Progressive Web App (PWA) for watching and monitoring 
 |---|---|
 | Framework | React 18 + TypeScript |
 | Styling | Tailwind CSS v3 |
-| Build | Vite 5 |
+| Build | Vite 6 |
 | State | Zustand |
 | Storage | IndexedDB via `idb` |
 | Auth | Optional Google Identity Services (GIS) popup — `openid profile email` |
