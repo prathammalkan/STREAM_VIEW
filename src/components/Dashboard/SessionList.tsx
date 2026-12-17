@@ -27,6 +27,8 @@ export function SessionList() {
     }));
 
   const ownerId = user?.sub ?? LOCAL_GUEST_USER_ID;
+  // Do not show the previous owner's rows while React is applying the fetch effect.
+  const ownerSessions = sessions.filter((session) => session.userId === ownerId);
 
   useEffect(() => {
     void fetchSessions(ownerId);
@@ -87,7 +89,7 @@ export function SessionList() {
     return <p className="text-sm text-red-400 py-2">{error}</p>;
   }
 
-  if (sessions.length === 0) {
+  if (ownerSessions.length === 0) {
     return (
       <div className="py-6 text-center">
         <p className="text-slate-300 text-sm">No saved sessions yet.</p>
@@ -100,7 +102,7 @@ export function SessionList() {
 
   return (
     <ul className="space-y-2" aria-label="Saved sessions">
-      {sessions.map((session) => (
+      {ownerSessions.map((session) => (
         <li key={session.id}>
           <SessionCard
             session={session}
