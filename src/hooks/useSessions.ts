@@ -24,6 +24,9 @@ export interface UseSessionsReturn {
   clearAllSessions: () => Promise<void>;
 }
 
+// All consumers publish to the same store, so share the fetch generation across mounts.
+let latestFetchGeneration = 0;
+
 export function useSessions(): UseSessionsReturn {
   const {
     sessions,
@@ -43,16 +46,18 @@ export function useSessions(): UseSessionsReturn {
 
   const fetchSessions = useCallback(
     async (userId: string) => {
+      const generation = ++latestFetchGeneration;
       setSessionsLoading(true);
       setSessionsError(null);
       try {
         const data = await storage.getSessions(userId);
-        setSessions(data);
+        if (generation === latestFetchGeneration) setSessions(data);
       } catch (err) {
+        if (generation !== latestFetchGeneration) return;
         setSessionsError('Failed to load saved sessions.');
         console.error('[Sessions] fetchSessions error:', err);
       } finally {
-        setSessionsLoading(false);
+        if (generation === latestFetchGeneration) setSessionsLoading(false);
       }
     },
     [setSessions, setSessionsLoading, setSessionsError]
