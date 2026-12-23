@@ -236,3 +236,7 @@ public/
 
 - Security disclosure guidelines: [SECURITY.md](./SECURITY.md)
 - License: [MIT](./LICENSE)
+
+### Browser privacy boundary
+
+Saved grids stay in this browser profile. Google sign-in is used only to select a local profile; this app does not use it for server-side authorization. People who share the browser profile are not isolated from its local storage. Use separate browser profiles to keep saved grids private from other users of the device. Saved YouTube links are rebuilt from video IDs without other input URL fields.

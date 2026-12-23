@@ -66,7 +66,7 @@ export function ValidationSummary({ result }: ValidationSummaryProps) {
           <ul className="ml-6 space-y-1 text-slate-300">
             {invalid.map((entry, i) => (
               <li key={i} className="text-xs">
-                <span className="font-mono text-red-300 break-all">{entry.raw}</span>
+                <span className="font-mono text-red-300 break-all">Rejected input {i + 1}</span>
                 <span className="ml-1 text-slate-400">— {entry.reason}</span>
               </li>
             ))}

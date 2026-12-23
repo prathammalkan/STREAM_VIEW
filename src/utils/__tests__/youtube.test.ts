@@ -166,7 +166,7 @@ describe('parseAndValidateUrls', () => {
   it('preserves the original raw URL on each valid entry', () => {
     const liveUrl = `https://www.youtube.com/live/${LIVE_ID}?si=foo`;
     const result = parseAndValidateUrls(liveUrl);
-    expect(result.valid[0].url).toBe(liveUrl);
+    expect(result.valid[0].url).toBe(`https://www.youtube.com/watch?v=${result.valid[0].videoId}`);
     expect(result.valid[0].videoId).toBe(LIVE_ID);
   });
 
