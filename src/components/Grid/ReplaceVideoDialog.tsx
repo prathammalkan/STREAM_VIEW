@@ -1,5 +1,5 @@
 import React, { useId, useRef, useState } from 'react';
-import { generateId, parseLine } from '../../utils/youtube';
+import { generateId, getWatchUrl, parseLine } from '../../utils/youtube';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import type { VideoEntry } from '../../types';
 
@@ -40,7 +40,7 @@ export function ReplaceVideoDialog({
     const entry: VideoEntry = {
       id: generateId(),
       videoId: parsed.videoId,
-      url: trimmed,
+      url: getWatchUrl(parsed.videoId),
       title: null,
       addedAt: Date.now(),
     };

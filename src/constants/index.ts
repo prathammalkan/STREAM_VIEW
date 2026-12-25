@@ -15,7 +15,7 @@ export const MAX_RETRY_COUNT = 3;
 export const RETRY_DELAY_MS = 5000;
 
 export const IDB_DATABASE_NAME = 'stream-view';
-export const IDB_DATABASE_VERSION = 1;
+export const IDB_DATABASE_VERSION = 2;
 export const IDB_SESSIONS_STORE = 'sessions';
 
 export const SESSION_STORAGE_AUTH_KEY = 'sv_auth_user';

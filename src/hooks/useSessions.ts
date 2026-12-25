@@ -1,4 +1,6 @@
 import { useCallback } from 'react';
+import { useAuth } from './useAuth';
+import { LOCAL_GUEST_USER_ID } from '../constants';
 import { sessionStorage as storage } from '../utils/storage';
 import { useAppStore } from '../store/useAppStore';
 import type { SavedSession } from '../types';
@@ -28,6 +30,7 @@ export interface UseSessionsReturn {
 let latestFetchGeneration = 0;
 
 export function useSessions(): UseSessionsReturn {
+  const ownerId = useAuth().user?.sub ?? LOCAL_GUEST_USER_ID;
   const {
     sessions,
     sessionsLoading,
@@ -75,30 +78,30 @@ export function useSessions(): UseSessionsReturn {
 
   const renameSession = useCallback(
     async (sessionId: string, name: string) => {
-      const updated = await storage.updateSession(sessionId, { name });
+      const updated = await storage.updateSession(ownerId, sessionId, { name });
       const prev = useAppStore.getState().sessions;
       setSessions(prev.map((s) => (s.id === sessionId ? updated : s)));
     },
-    [setSessions]
+    [ownerId, setSessions]
   );
 
   const deleteSession = useCallback(
     async (sessionId: string) => {
-      await storage.deleteSession(sessionId);
+      await storage.deleteSession(ownerId, sessionId);
       const prev = useAppStore.getState().sessions;
       setSessions(prev.filter((s) => s.id !== sessionId));
     },
-    [setSessions]
+    [ownerId, setSessions]
   );
 
   const updateSessionVideos = useCallback(
     async (sessionId: string, videoIds: string[], urls: string[]) => {
-      const updated = await storage.updateSession(sessionId, { videoIds, urls });
+      const updated = await storage.updateSession(ownerId, sessionId, { videoIds, urls });
       const prev = useAppStore.getState().sessions;
       setSessions(prev.map((s) => (s.id === sessionId ? updated : s)));
       return updated;
     },
-    [setSessions]
+    [ownerId, setSessions]
   );
 
   const clearAllSessions = useCallback(async () => {

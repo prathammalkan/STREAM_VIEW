@@ -5,22 +5,35 @@ import {
   IDB_SESSIONS_STORE,
 } from '../constants';
 import type { SavedSession } from '../types';
-import { generateId } from './youtube';
+import { generateId, getWatchUrl, isValidVideoId } from './youtube';
 
 // ─── Database Initialization ───────────────────────────────────────────────
 
 let dbPromise: Promise<IDBPDatabase> | null = null;
 
+function canonicalSession<T extends { videoIds: string[]; urls: string[] }>(record: T): T {
+  const videoIds = record.videoIds.filter(isValidVideoId);
+  return { ...record, videoIds, urls: videoIds.map(getWatchUrl) };
+}
+
 function getDb(): Promise<IDBPDatabase> {
   if (!dbPromise) {
     dbPromise = openDB(IDB_DATABASE_NAME, IDB_DATABASE_VERSION, {
-      upgrade(db) {
+      upgrade(db, oldVersion, _newVersion, tx) {
         if (!db.objectStoreNames.contains(IDB_SESSIONS_STORE)) {
           const store = db.createObjectStore(IDB_SESSIONS_STORE, {
             keyPath: 'id',
           });
           store.createIndex('userId', 'userId', { unique: false });
           store.createIndex('updatedAt', 'updatedAt', { unique: false });
+        } else if (oldVersion < 2) {
+          void (async () => {
+            let cursor = await tx.objectStore(IDB_SESSIONS_STORE).openCursor();
+            while (cursor) {
+              await cursor.update(canonicalSession(cursor.value));
+              cursor = await cursor.continue();
+            }
+          })().catch(() => { try { tx.abort(); } catch { /* already aborted */ } });
         }
       },
       terminated() {
@@ -40,10 +53,10 @@ function getDb(): Promise<IDBPDatabase> {
 
 export interface ISessionStorage {
   getSessions(userId: string): Promise<SavedSession[]>;
-  getSession(sessionId: string): Promise<SavedSession | undefined>;
+  getSession(userId: string, sessionId: string): Promise<SavedSession | undefined>;
   saveSession(session: Omit<SavedSession, 'id' | 'createdAt' | 'updatedAt'>): Promise<SavedSession>;
-  updateSession(sessionId: string, updates: Partial<Pick<SavedSession, 'name' | 'videoIds' | 'urls'>>): Promise<SavedSession>;
-  deleteSession(sessionId: string): Promise<void>;
+  updateSession(userId: string, sessionId: string, updates: Partial<Pick<SavedSession, 'name' | 'videoIds' | 'urls'>>): Promise<SavedSession>;
+  deleteSession(userId: string, sessionId: string): Promise<void>;
   clearAllSessions(): Promise<void>;
 }
 
@@ -56,9 +69,10 @@ export const sessionStorage: ISessionStorage = {
     return all.sort((a, b) => b.updatedAt - a.updatedAt);
   },
 
-  async getSession(sessionId: string): Promise<SavedSession | undefined> {
+  async getSession(userId: string, sessionId: string): Promise<SavedSession | undefined> {
     const db = await getDb();
-    return db.get(IDB_SESSIONS_STORE, sessionId);
+    const record = await db.get(IDB_SESSIONS_STORE, sessionId);
+    return record?.userId === userId ? record : undefined;
   },
 
   async saveSession(
@@ -67,7 +81,7 @@ export const sessionStorage: ISessionStorage = {
     const db = await getDb();
     const now = Date.now();
     const full: SavedSession = {
-      ...session,
+      ...canonicalSession(session),
       id: generateId(),
       createdAt: now,
       updatedAt: now,
@@ -77,24 +91,31 @@ export const sessionStorage: ISessionStorage = {
   },
 
   async updateSession(
+    userId: string,
     sessionId: string,
     updates: Partial<Pick<SavedSession, 'name' | 'videoIds' | 'urls'>>
   ): Promise<SavedSession> {
     const db = await getDb();
-    const existing = await db.get(IDB_SESSIONS_STORE, sessionId);
-    if (!existing) throw new Error(`Session "${sessionId}" not found.`);
-    const updated: SavedSession = {
+    const tx = db.transaction(IDB_SESSIONS_STORE, 'readwrite');
+    const existing = await tx.store.get(sessionId);
+    if (!existing || existing.userId !== userId) { await tx.done; throw new Error('Session not found.'); }
+    const updated: SavedSession = canonicalSession({
       ...existing,
       ...updates,
       updatedAt: Date.now(),
-    };
-    await db.put(IDB_SESSIONS_STORE, updated);
+    });
+    await tx.store.put(updated);
+    await tx.done;
     return updated;
   },
 
-  async deleteSession(sessionId: string): Promise<void> {
+  async deleteSession(userId: string, sessionId: string): Promise<void> {
     const db = await getDb();
-    await db.delete(IDB_SESSIONS_STORE, sessionId);
+    const tx = db.transaction(IDB_SESSIONS_STORE, 'readwrite');
+    const existing = await tx.store.get(sessionId);
+    if (!existing || existing.userId !== userId) { await tx.done; throw new Error('Session not found.'); }
+    await tx.store.delete(sessionId);
+    await tx.done;
   },
 
   async clearAllSessions(): Promise<void> {

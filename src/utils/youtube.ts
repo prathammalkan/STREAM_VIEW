@@ -94,7 +94,7 @@ export function parseLine(raw: string): ParseLineResult {
     return {
       raw,
       videoId: null,
-      reason: `"${trimmed}" does not look like a valid HTTPS YouTube URL or 11-character video ID.`,
+      reason: `This input does not look like a valid HTTPS YouTube URL or 11-character video ID.`,
     };
   }
 
@@ -102,7 +102,7 @@ export function parseLine(raw: string): ParseLineResult {
     return {
       raw,
       videoId: null,
-      reason: `"${trimmed}" must use https://.`,
+      reason: `This input must use https://.`,
     };
   }
 
@@ -111,7 +111,7 @@ export function parseLine(raw: string): ParseLineResult {
     return {
       raw,
       videoId: null,
-      reason: `"${trimmed}" is not a YouTube URL (got host: ${host}).`,
+      reason: `This input is not a YouTube URL.`,
     };
   }
 
@@ -120,7 +120,7 @@ export function parseLine(raw: string): ParseLineResult {
     return {
       raw,
       videoId: null,
-      reason: `Could not extract a valid 11-character video ID from "${trimmed}". Check the URL format.`,
+      reason: `Could not extract a valid 11-character video ID from This input. Check the URL format.`,
     };
   }
 
@@ -149,7 +149,7 @@ export function parseAndValidateUrls(raw: string): ValidationResult {
       valid.push({
         id: generateId(),
         videoId: result.videoId,
-        url: trimmed,
+        url: getWatchUrl(result.videoId),
         title: null,
         addedAt: Date.now(),
       });
